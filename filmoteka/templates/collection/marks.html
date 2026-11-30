@@ -1,0 +1,13 @@
+<form class="personal-marks" action="/me/works/{{ work.pk }}/mark/" method="post" data-mark-form>
+  {% csrf_token %}
+  <input type="hidden" name="version" value="{{ entry.version|default:1 }}">
+  <button class="personal-mark" type="submit" name="mark" value="favorite" aria-label="Избранное" aria-pressed="{{ entry.favorite|yesno:'true,false,false' }}" title="Избранное">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20S3 15 3 8.9C3 4.5 8.5 3 12 7c3.5-4 9-2.5 9 1.9C21 15 12 20 12 20Z"/></svg>
+  </button>
+  <button class="personal-mark" type="submit" name="mark" value="want_to_watch" aria-label="Хочу посмотреть" aria-pressed="{{ entry.want_to_watch|yesno:'true,false,false' }}" title="Хочу посмотреть">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg>
+  </button>
+  <button class="personal-mark" type="submit" name="mark" value="watched" aria-label="Просмотрено" aria-pressed="{{ entry.watched|yesno:'true,false,false' }}" title="Просмотрено">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" fill="none"/></svg>
+  </button>
+</form>

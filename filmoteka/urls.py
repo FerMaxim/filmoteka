@@ -2,6 +2,7 @@ from django.conf import settings
 from accounts import enrollment
 from accounts.views import SignInView, SignOutView
 from catalog import views as catalog_views
+from collection import views as collection_views
 
 from django.db import DatabaseError, connection
 from django.http import JsonResponse
@@ -50,3 +51,8 @@ if settings.LOCAL_ACCOUNTS:
         path("accounts/request/", enrollment.request_link, name="account-request"),
         path("accounts/finish/", enrollment.finish, name="account-finish"),
     ]
+
+urlpatterns += [
+    path("me/works/<int:pk>/mark/", collection_views.mark),
+    path("me/works/<int:pk>/rating/", collection_views.rate),
+]

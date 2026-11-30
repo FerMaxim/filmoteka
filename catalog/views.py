@@ -5,6 +5,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_GET, require_POST
 from collection.services import add_to_library, library_for
+from collection.views import detail_state
 from .models import ExternalRef, Work
 from . import provider
 from .presentation import present, visible_works
@@ -64,13 +65,16 @@ def detail(request, pk):
     if not authenticated:
         works = visible_works(works, authenticated=False)
     work = get_object_or_404(works, pk=pk)
-    saved = authenticated and library_for(request.user).filter(work=work).exists()
+    personal = detail_state(request.user, work) if authenticated else {}
+    entry = personal.get("entry")
+    saved = bool(entry and entry.added)
     return render(
         request,
         "catalog/detail.html",
         {
             "work": present(work),
             "saved": saved,
+            **personal,
             "posters_enabled": settings.KINOPOISK_POSTERS_APPROVED,
         },
     )
@@ -79,7 +83,19 @@ def detail(request, pk):
 @login_required
 @require_GET
 def library(request):
-    page = Paginator(library_for(request.user), 24).get_page(request.GET.get("page"))
+    filters = {
+        "": "Все",
+        "rated": "Оценённые",
+        "favorite": "Избранное",
+        "want_to_watch": "Хочу посмотреть",
+        "watched": "Просмотрено",
+    }
+    selected = request.GET.get("filter", "")
+    if selected not in filters:
+        selected = ""
+    page = Paginator(library_for(request.user, selected), 24).get_page(
+        request.GET.get("page")
+    )
     if not settings.KINOPOISK_DATA_APPROVED:
         for entry in page:
             entry.work = present(entry.work)
@@ -89,6 +105,8 @@ def library(request):
         {
             "posters_enabled": settings.KINOPOISK_POSTERS_APPROVED,
             "page": page,
+            "filters": filters.items(),
+            "selected": selected,
         },
     )
 

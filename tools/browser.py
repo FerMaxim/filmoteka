@@ -95,6 +95,14 @@ with sync_playwright() as playwright:
                 "Revoked data: cached search hidden, local entries/session retained, provider metadata suppressed"
             )
         else:
+            page.get_by_text("Моя оценка 7,3 / 10").wait_for()
+            card = page.locator(".server-work").filter(has_text="Синтетический маяк")
+            assert (
+                card.get_by_role("button", name="Просмотрено").get_attribute(
+                    "aria-pressed"
+                )
+                == "true"
+            )
             assert (
                 page.get_by_role(
                     "heading", name="Синтетический горизонт", exact=True
@@ -106,6 +114,8 @@ with sync_playwright() as playwright:
             )
     else:
         from tools.browser_accounts import check_accounts
+
+        from tools.browser_ratings import check_ratings
 
         check_accounts(page, url, artifacts)
         page.goto(url + "/")
@@ -163,6 +173,7 @@ with sync_playwright() as playwright:
                 path=str(artifacts / f"catalog-{width}.png"), full_page=True
             )
             page.goto(url + "/me/library/")
+        check_ratings(page, url, work, artifacts)
         # The production UI uses the guarded test adapter: no live key or network.
         external_requests = []
         page.on(

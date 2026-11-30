@@ -1,0 +1,26 @@
+<dialog class="rating-dialog" aria-labelledby="rating-title" data-rating-dialog>
+  <div class="rating-body">
+    <button class="secondary rating-close" type="button" data-close-rating aria-label="Закрыть оценку">×</button>
+    <p class="meta">{{ work.title }}</p>
+    <h2 id="rating-title">Моя оценка</h2>
+    <form method="post" action="/me/works/{{ work.pk }}/rating/" data-rating-form>
+      {% csrf_token %}
+      {{ rating_form.version }}
+      <div class="rating-impression">
+        {{ rating_form.impression.as_field_group }}
+        <p>Итог <output data-total>{% if rating %}{{ rating.total }}{% else %}—{% endif %}</output> / 10</p>
+      </div>
+      <fieldset class="rating-criteria">
+        <legend>Дополнительные критерии</legend>
+        {% for field in rating_form.criteria %}<div>{{ field.as_field_group }}</div>{% endfor %}
+      </fieldset>
+      <fieldset class="rating-emotions">
+        <legend>Какие эмоции я испытал?</legend>
+        {{ rating_form.emotions }}
+      </fieldset>
+      {{ rating_form.comment.as_field_group }}
+      <button class="primary" type="submit">Сохранить оценку</button>
+      <p role="status" aria-live="polite" data-rating-status></p>
+    </form>
+  </div>
+</dialog>
