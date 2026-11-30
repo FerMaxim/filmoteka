@@ -66,8 +66,26 @@ def check_ratings(page, url, work, artifacts):
 
     filtered = url + "/me/library/?filter=favorite"
     page.goto(filtered)
+    for width in (1440, 390):
+        page.set_viewport_size({"width": width, "height": 960})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.screenshot(
+            path=str(artifacts / f"collection-before-{width}.png"), full_page=True
+        )
+    page.get_by_label("Тип", exact=True).select_option("film")
+    page.get_by_label("Сортировка", exact=True).select_option("rating")
+    page.get_by_role("button", name="Применить").click()
+    page.wait_for_url("**/me/library/?filter=favorite&kind=film&sort=rating")
+    filtered = page.url
+    for width in (1440, 390):
+        page.set_viewport_size({"width": width, "height": 960})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.screenshot(
+            path=str(artifacts / f"collection-sorted-{width}.png"), full_page=True
+        )
     button = page.get_by_role("button", name="Избранное", exact=True)
     button.click()
+    expect(page.get_by_label("Сортировка", exact=True)).to_have_value("rating")
     expect(page.get_by_role("heading", name="Моя библиотека")).to_be_focused()
     expect(page.get_by_text("Здесь пока пусто.", exact=False)).to_be_visible()
     assert page.url == filtered

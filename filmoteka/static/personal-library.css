@@ -26,3 +26,7 @@
 [data-rating-status], [data-library-status] { min-height: 1.6em; }
 
 .personal-mark[value="watched"] svg { fill: none; }
+.collection-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: 1rem 0; }
+.collection-controls div { display: grid; gap: .3rem; }
+.collection-controls label { color: var(--muted); }
+.collection-controls select { border: 1px solid var(--muted); border-radius: .6rem; min-height: 44px; padding: .5rem .75rem; background: var(--bg); color: var(--fg); }
