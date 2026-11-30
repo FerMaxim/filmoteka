@@ -5,3 +5,39 @@
 .catalog-poster img[hidden]{display:none}.catalog-poster span{font-size:14px}.catalog-year{color:#b7bdc5}
 .external-ratings{display:flex;flex-wrap:wrap;gap:24px;margin:16px 0}.external-ratings dt{font-size:13px;color:#b7bdc5}.external-ratings dd{margin:4px 0;font-size:20px;font-weight:600}
 .server-content section[aria-labelledby]{margin-top:48px}.server-detail .catalog-poster{max-width:240px;aspect-ratio:2/3;margin-left:0}
+
+.guest-actions { display:flex; gap:.75rem; align-items:center; margin-left:auto; }
+#guest-dialog { box-sizing:border-box; width:min(36rem,94vw); padding:clamp(1rem,5vw,3rem); border:1px solid #ccc; border-radius:1.25rem; }
+#guest-dialog::backdrop { background:rgb(15 18 25 / .54); }
+#guest-dialog label { display:block; margin-block:1rem; }
+#guest-dialog input:not([type=hidden]) { box-sizing:border-box; width:100%; padding:.6rem; }
+@media(max-width:640px) { .nav:has(.guest-actions) { flex-wrap:wrap; height:auto; } }
+
+#guest-dialog { background:var(--panel); color:var(--fg); border-color:var(--line); }
+#guest-dialog form[method=dialog] { float:right; }
+#guest-dialog h2 { margin:0 0 2rem; font:700 2rem var(--display); }
+#guest-dialog input:not([type=hidden]) { border:1px solid var(--muted); border-radius:.6rem; background:var(--bg); color:var(--fg); }
+#guest-dialog button.primary { background:var(--accent); color:var(--bg); }
+#guest-dialog button.primary, .login-panel button.primary {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+}
+#guest-dialog { width:min(31rem,calc(100vw - 2rem)); padding:clamp(1.4rem,4vw,2.75rem); box-shadow:0 2rem 6rem #0006; }
+#guest-dialog .auth-close { position:absolute; top:.65rem; right:.65rem; }
+.auth-close button { width:44px; height:44px; font-size:1.6rem; color:var(--muted); }
+.auth-modes { display:flex; gap:1rem; margin-right:2rem; margin-bottom:1.7rem; border-bottom:1px solid var(--line); }
+.auth-modes button { color:var(--muted); padding:.6rem 0; border-bottom:2px solid transparent; }
+.auth-modes button[aria-pressed=true] { color:var(--fg); border-color:var(--accent); }
+#guest-dialog h2 { font-size:clamp(1.65rem,4vw,2.1rem); letter-spacing:-.04em; margin:0 0 1.4rem; }
+#guest-dialog label { font-weight:600; font-size:.93rem; }
+#guest-dialog input:not([type=hidden]) { display:block; margin-top:.35rem; min-height:44px; }
+#guest-dialog .primary { width:100%; min-height:44px; margin-top:1rem; }
+#guest-dialog .auth-link { color:var(--accent); padding:.4rem 0; text-decoration:underline; }
+#guest-dialog p { line-height:1.5; color:var(--muted); }
+#auth-status:empty { display:none; }
+
+.mail-finish label { display:block; margin-top:1rem; font-weight:600; }
+.mail-finish .helptext { display:block; margin:.4rem 0; font-size:.85rem; color:var(--muted); }
+.mail-finish .primary { margin-top:1.5rem; }

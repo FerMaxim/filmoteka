@@ -1,5 +1,8 @@
+from django.conf import settings
+from accounts import enrollment
 from accounts.views import SignInView, SignOutView
 from catalog import views as catalog_views
+from collection import views as collection_views
 
 from django.db import DatabaseError, connection
 from django.http import JsonResponse
@@ -27,7 +30,7 @@ def ready(request):
 urlpatterns = [path("health/live", live), path("health/ready", ready)]
 
 urlpatterns += [
-    path("", TemplateView.as_view(template_name="prototype.html")),
+    path("", TemplateView.as_view(template_name="home.html")),
     path("prototype/", TemplateView.as_view(template_name="prototype.html")),
 ]
 
@@ -41,4 +44,15 @@ urlpatterns += [
     path("works/<int:pk>/", catalog_views.detail),
     path("me/library/", catalog_views.library),
     path("me/works/<int:pk>/library/", catalog_views.add),
+]
+
+if settings.LOCAL_ACCOUNTS:
+    urlpatterns += [
+        path("accounts/request/", enrollment.request_link, name="account-request"),
+        path("accounts/finish/", enrollment.finish, name="account-finish"),
+    ]
+
+urlpatterns += [
+    path("me/works/<int:pk>/mark/", collection_views.mark),
+    path("me/works/<int:pk>/rating/", collection_views.rate),
 ]

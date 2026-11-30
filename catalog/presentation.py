@@ -6,6 +6,12 @@ from .kinopoisk import PROVIDER
 from .models import Work
 
 
+def visible_works(works, *, authenticated):
+    if authenticated and settings.KINOPOISK_DATA_APPROVED:
+        return works
+    return works.exclude(external_refs__provider=PROVIDER)
+
+
 def present(work):
     if (
         settings.KINOPOISK_DATA_APPROVED

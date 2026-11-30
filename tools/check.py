@@ -150,6 +150,7 @@ def stack(mode, node):
             return
         if mode == "full":
             run([PYTHON, "-m", "pytest", "-q"], env)
+        env["FILMOTEKA_BROWSER_INBOX"] = str(folder / "test-inbox")
         with django_server(folder, env, ROOT) as url:
             run([PYTHON, "-m", "tools.smoke", url], env)
             if mode in {"browser", "full"}:

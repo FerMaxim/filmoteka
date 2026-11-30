@@ -5,9 +5,10 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_GET, require_POST
 from collection.services import add_to_library, library_for
+from collection.views import detail_state
 from .models import ExternalRef, Work
 from . import provider
-from .presentation import present
+from .presentation import present, visible_works
 from .kinopoisk import Unavailable
 from django.conf import settings
 
@@ -32,16 +33,16 @@ class AddForm(forms.Form):
     added = forms.ChoiceField(choices=[("true", "Добавить")])
 
 
-@login_required
 @require_GET
 def catalog(request):
     form = SearchForm(request.GET)
     works = Work.objects.none()
     status = 200
     if form.is_valid():
-        works = Work.objects.filter(title__icontains=form.cleaned_data["q"])
-        if not settings.KINOPOISK_DATA_APPROVED:
-            works = works.exclude(external_refs__provider="kinopoisk_unofficial")
+        works = visible_works(
+            Work.objects.filter(title__icontains=form.cleaned_data["q"]),
+            authenticated=request.user.is_authenticated,
+        )
     else:
         status = 422
     return render(
@@ -57,17 +58,23 @@ def catalog(request):
     )
 
 
-@login_required
 @require_GET
 def detail(request, pk):
-    work = get_object_or_404(Work, pk=pk)
-    saved = library_for(request.user).filter(work=work).exists()
+    authenticated = request.user.is_authenticated
+    works = Work.objects.all()
+    if not authenticated:
+        works = visible_works(works, authenticated=False)
+    work = get_object_or_404(works, pk=pk)
+    personal = detail_state(request.user, work) if authenticated else {}
+    entry = personal.get("entry")
+    saved = bool(entry and entry.added)
     return render(
         request,
         "catalog/detail.html",
         {
             "work": present(work),
             "saved": saved,
+            **personal,
             "posters_enabled": settings.KINOPOISK_POSTERS_APPROVED,
         },
     )
@@ -76,7 +83,19 @@ def detail(request, pk):
 @login_required
 @require_GET
 def library(request):
-    page = Paginator(library_for(request.user), 24).get_page(request.GET.get("page"))
+    filters = {
+        "": "Все",
+        "rated": "Оценённые",
+        "favorite": "Избранное",
+        "want_to_watch": "Хочу посмотреть",
+        "watched": "Просмотрено",
+    }
+    selected = request.GET.get("filter", "")
+    if selected not in filters:
+        selected = ""
+    page = Paginator(library_for(request.user, selected), 24).get_page(
+        request.GET.get("page")
+    )
     if not settings.KINOPOISK_DATA_APPROVED:
         for entry in page:
             entry.work = present(entry.work)
@@ -86,6 +105,8 @@ def library(request):
         {
             "posters_enabled": settings.KINOPOISK_POSTERS_APPROVED,
             "page": page,
+            "filters": filters.items(),
+            "selected": selected,
         },
     )
 
