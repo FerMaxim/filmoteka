@@ -1,3 +1,5 @@
+from unicodedata import category
+
 from django import forms
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
@@ -12,7 +14,7 @@ from collection.views import detail_state
 from .models import ExternalRef, Work
 from . import provider
 from .presentation import present, visible_works
-from .kinopoisk import Unavailable
+from .kinopoisk import PROVIDER, Unavailable
 from django.conf import settings
 
 
@@ -23,6 +25,17 @@ def actor_for(user):
 class SearchForm(forms.Form):
     q = forms.CharField(required=False, max_length=300, label="Название произведения")
 
+    def clean_q(self):
+        value = self.cleaned_data["q"]
+        if (
+            any(category(char) in {"Cc", "Cs"} for char in value)
+            or len(provider.normalized_query(value)) > 300
+        ):
+            raise forms.ValidationError(
+                "Сократите название или удалите недопустимые символы."
+            )
+        return value
+
 
 class ExternalSearchForm(SearchForm):
     external_page = forms.IntegerField(
@@ -30,7 +43,7 @@ class ExternalSearchForm(SearchForm):
     )
 
 
-class ImportForm(forms.Form):
+class ImportForm(SearchForm):
     external_id = forms.IntegerField(min_value=1, max_value=15000000)
     q = forms.CharField(max_length=300)
     external_page = forms.IntegerField(min_value=1, max_value=20)
@@ -134,7 +147,7 @@ def external_search(request):
         # A local match on any local page must not also appear as an external card.
         local_ids = set(
             ExternalRef.objects.filter(
-                provider="kinopoisk_unofficial", work__title__icontains=query
+                provider=PROVIDER, work__title__icontains=query
             ).values_list("external_id", flat=True)
         )
         items = [row for row in payload["items"] if row["external_id"] not in local_ids]
@@ -145,7 +158,9 @@ def external_search(request):
         request,
         "catalog/external.html",
         {
-            "items": items,
+            "items": [
+                {**row, "kind_label": Work.Kind(row["kind"]).label} for row in items
+            ],
             "notice": notice,
             "query": query,
             "external_page": page,

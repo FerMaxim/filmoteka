@@ -488,3 +488,97 @@ def test_local_denial_never_extends_pause_or_negative_cache(
         ProviderBudget.objects.update(pause_until=timezone.now())
     assert not provider.search("горизонт")[1]
     assert transport.call_count == ProviderAttempt.objects.count() == 1
+
+
+@pytest.mark.quick
+def test_metadata_normalization_uses_usable_values():
+    url = "https://kinopoiskapiunofficial.tech/images/posters/kp/synthetic.jpg"
+    item = api.candidate(
+        {
+            "kinopoiskId": "42",
+            "nameRu": "Название\u0000",
+            "nameOriginal": "  Оригинал ",
+            "nameEn": "English",
+            "type": " TV_SERIES ",
+            "year": "2005",
+            "ratingKinopoisk": 0,
+            "ratingImdb": "NaN",
+            "posterUrlPreview": "http://kinopoiskapiunofficial.tech/preview.jpg",
+            "posterUrl": url,
+        }
+    )
+    assert item == {
+        "external_id": "42",
+        "title": "Оригинал",
+        "kind": "series",
+        "source_type": "TV_SERIES",
+        "year": 2005,
+        "rating_kinopoisk": "0.0",
+        "rating_imdb": None,
+        "poster_url": url,
+    }
+    assert api.poster_url("https://@kinopoiskapiunofficial.tech/poster.jpg") == ""
+    assert api.poster_url("https://kinopoiskapiunofficial.tech/\nposter.jpg") == ""
+    assert api.poster_url("https://kinopoiskapiunofficial.tech\\@other.invalid/") == ""
+
+
+@pytest.mark.django_db
+def test_fresh_selected_result_refreshes_expired_work_in_place(transport, client, user):
+    work = provider.import_work(9000001, "new", 1)
+    ref = work.external_refs.get()
+    entry = Entry.objects.create(
+        owner=user, work=work, watched=True, favorite=True, version=6
+    )
+    now = timezone.now()
+    ref.fetched_at = now - timedelta(days=31)
+    ref.expires_at = now - timedelta(days=1)
+    ref.save(update_fields=["fetched_at", "expires_at"])
+    ref_data = {
+        "kinopoiskId": 9000001,
+        "nameRu": "Обновлённое название",
+        "type": "MINI_SERIES",
+        "year": 2025,
+        "ratingImdb": 0,
+    }
+    item = api.candidate(ref_data)
+    for label, fetched, delta, unavailable in (
+        ("older", now - timedelta(days=32), 2, False),
+        ("stale", now, -1, False),
+        ("error", now, 2, True),
+        ("fresh", now, 2, False),
+    ):
+        SearchCache.objects.create(
+            key=provider.cache_key(label, 1),
+            payload={"items": [item], "pages": 1, "unavailable": unavailable},
+            fetched_at=fetched,
+            expires_at=now + timedelta(hours=delta),
+        )
+    for label in ("older", "stale", "error", "missing"):
+        assert provider.import_work(9000001, label, 1).title == work.title
+    html = client.get("/catalog/external/?q=fresh").content.decode()
+    assert "Сериал" in html and "0,0" in html
+
+    result = client.post(
+        "/catalog/import/", {"external_id": 9000001, "q": "fresh", "external_page": 1}
+    )
+    assert result.status_code == 303 and result["Location"] == f"/works/{work.pk}/"
+    assert transport.call_count == 1
+    work.refresh_from_db()
+    ref.refresh_from_db()
+    entry.refresh_from_db()
+    assert work.title == item["title"] and work.kind == "series"
+    assert work.year == 2025 and work.rating_imdb == 0 and work.rating_kinopoisk is None
+    assert not work.poster_url
+    assert ref.fetched_at == now and ref.expires_at == now + timedelta(days=30)
+    assert entry.added and entry.watched and entry.favorite and entry.version == 7
+    assert (
+        Work.objects.count()
+        == ExternalRef.objects.count()
+        == Entry.objects.count()
+        == 1
+    )
+
+
+@pytest.mark.django_db
+def test_search_rejects_postgres_control_characters_before_query(client):
+    assert client.get("/catalog/", {"q": "film\u0000name"}).status_code == 422

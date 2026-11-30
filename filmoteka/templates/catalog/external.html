@@ -1,6 +1,6 @@
 {% if notice %}<p role="status">{{ notice }}</p>{% endif %}
 <div class="server-grid">{% for item in items %}<article class="server-work">
-{% include 'catalog/metadata.html' %}<h2>{{ item.title }}</h2>
+{% include 'catalog/metadata.html' %}<p class="meta">{{ item.kind_label }}</p><h2>{{ item.title }}</h2>
 {% if user.is_authenticated %}<form method="post" action="/catalog/import/">{% csrf_token %}
 <input type="hidden" name="external_id" value="{{ item.external_id }}"><input type="hidden" name="q" value="{{ query }}"><input type="hidden" name="external_page" value="{{ external_page }}">
 <button class="primary" type="submit">Добавить в библиотеку</button></form>{% endif %}</article>

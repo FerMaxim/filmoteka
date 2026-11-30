@@ -2,6 +2,7 @@
 
 import json
 import hashlib
+from unicodedata import category
 from decimal import Decimal, InvalidOperation
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
@@ -36,7 +37,14 @@ def scope():
 
 
 def poster_url(value):
-    if not isinstance(value, str) or len(value) > 1000:
+    if (
+        not isinstance(value, str)
+        or len(value) > 1000
+        or any(
+            char.isspace() or char == "\\" or category(char) in {"Cc", "Cs"}
+            for char in value
+        )
+    ):
         return ""
     try:
         url = urlsplit(value)
@@ -47,8 +55,8 @@ def poster_url(value):
         url.scheme == "https"
         and url.hostname
         in {"kinopoiskapiunofficial.tech", "st.kp.yandex.net", "avatars.mds.yandex.net"}
-        and not url.username
-        and not url.password
+        and url.username is None
+        and url.password is None
         and port in {None, 443}
     ):
         return value
@@ -69,23 +77,30 @@ def number(value, low, high, integer=False):
         return None
 
 
+def clean_text(value, limit):
+    if not isinstance(value, str) or any(
+        category(char) in {"Cc", "Cs"} for char in value
+    ):
+        return ""
+    value = value.strip()
+    return value if len(value) <= limit else ""
+
+
 def candidate(raw):
     if not isinstance(raw, dict):
         return None
     ident = number(raw.get("kinopoiskId"), 1, 15000000, True)
     title = next(
         (
-            value.strip()
+            title
             for key in ("nameRu", "nameOriginal", "nameEn")
-            if isinstance(value := raw.get(key), str) and value.strip()
+            if (title := clean_text(raw.get(key), 300))
         ),
         "",
     )
-    if ident is None or not title or len(title) > 300:
+    if ident is None or not title:
         return None
-    source_type = raw.get("type")
-    if not isinstance(source_type, str):
-        source_type = ""
+    source_type = clean_text(raw.get("type"), 40)
     return {
         "external_id": str(ident),
         "title": title,
@@ -99,7 +114,8 @@ def candidate(raw):
         "year": number(raw.get("year"), 1800, 2200, True),
         "rating_kinopoisk": number(raw.get("ratingKinopoisk"), 0, 10),
         "rating_imdb": number(raw.get("ratingImdb"), 0, 10),
-        "poster_url": poster_url(raw.get("posterUrlPreview") or raw.get("posterUrl")),
+        "poster_url": poster_url(raw.get("posterUrlPreview"))
+        or poster_url(raw.get("posterUrl")),
     }
 
 
