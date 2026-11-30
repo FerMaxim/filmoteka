@@ -1,0 +1,28 @@
+<nav class="library-filters" aria-label="Разделы библиотеки">
+  {% for key, label in filters %}<a class="secondary" href="{% querystring filter=key page=None %}" {% if selected == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+<form class="collection-controls" method="get">
+  <input type="hidden" name="filter" value="{{ selected }}">
+  <div><label for="collection-kind">Тип</label><select id="collection-kind" name="kind">
+    <option value="">Все типы</option>
+    {% for value, label in kinds %}<option value="{{ value }}"{% if kind == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select></div>
+  <div><label for="collection-sort">Сортировка</label><select id="collection-sort" name="sort">
+    {% for value, label in sorts %}<option value="{{ value }}"{% if sort == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select></div>
+  <button class="secondary" type="submit">Применить</button>
+</form>
+<p role="status" aria-live="polite" data-library-status></p>
+<div class="server-grid" data-library-filter="{{ selected }}">
+{% for entry in page %}
+  <article class="server-work" data-personal>
+    {% include "catalog/metadata.html" with item=entry.work personal=True %}
+    <p class="meta">{{ entry.work.get_kind_display }}</p>
+    <h2><a href="/works/{{ entry.work_id }}/">{{ entry.work.title }}</a></h2>
+    {% if entry.work.metadata_hidden %}<p>Метаданные источника временно скрыты.</p>{% endif %}
+    {% if entry.rating %}<p>Моя оценка {{ entry.rating.total }} / 10</p>{% endif %}
+  </article>
+{% endfor %}
+</div>
+<p data-library-empty {% if page.object_list %}hidden{% endif %}>Здесь пока пусто. <a href="/catalog/">Найдите произведение в каталоге</a>.</p>
+{% include 'pagination.html' %}

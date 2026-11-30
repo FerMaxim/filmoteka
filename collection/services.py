@@ -1,5 +1,6 @@
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 
 from .models import Entry, Rating
 from .rating import CRITERIA, total_score
@@ -20,8 +21,9 @@ def add_to_library(*, owner, work):
     entry = lock_entry(owner, work)
     if not entry.added:
         entry.added = True
+        entry.added_at = timezone.now()
         entry.version += 1
-        entry.save(update_fields=["added", "version"])
+        entry.save(update_fields=["added", "added_at", "version"])
     return entry
 
 

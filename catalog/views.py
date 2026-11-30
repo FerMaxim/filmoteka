@@ -6,7 +6,8 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_GET, require_POST
-from collection.services import add_to_library, library_for
+from collection.browsing import TABS, list_context
+from collection.services import add_to_library
 from collection.views import detail_state
 from .models import ExternalRef, Work
 from . import provider
@@ -92,31 +93,10 @@ def detail(request, pk):
 @login_required
 @require_GET
 def library(request):
-    filters = {
-        "": "Все",
-        "rated": "Оценённые",
-        "favorite": "Избранное",
-        "want_to_watch": "Хочу посмотреть",
-        "watched": "Просмотрено",
-    }
-    selected = request.GET.get("filter", "")
-    if selected not in filters:
-        selected = ""
-    page = Paginator(library_for(request.user, selected), 24).get_page(
-        request.GET.get("page")
-    )
-    if not settings.KINOPOISK_DATA_APPROVED:
-        for entry in page:
-            entry.work = present(entry.work)
     return render(
         request,
         "collection/library.html",
-        {
-            "posters_enabled": settings.KINOPOISK_POSTERS_APPROVED,
-            "page": page,
-            "filters": filters.items(),
-            "selected": selected,
-        },
+        list_context(request.user, request.GET, {"": "Все", **TABS}, ""),
     )
 
 

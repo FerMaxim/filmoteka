@@ -2,21 +2,5 @@
 {% block title %}Моя библиотека · Filmoteka{% endblock %}
 {% block content %}
 <h1 id="library-heading" tabindex="-1">Моя библиотека</h1>
-<nav class="library-filters" aria-label="Разделы библиотеки">
-  {% for key, label in filters %}<a class="secondary" href="?filter={{ key }}" {% if selected == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
-</nav>
-<p role="status" aria-live="polite" data-library-status></p>
-<div class="server-grid" data-library-filter="{{ selected }}">
-{% for entry in page %}
-  <article class="server-work" data-personal>
-    {% include "catalog/metadata.html" with item=entry.work personal=True %}
-    <p class="meta">{{ entry.work.get_kind_display }}</p>
-    <h2><a href="/works/{{ entry.work_id }}/">{{ entry.work.title }}</a></h2>
-    {% if entry.work.metadata_hidden %}<p>Метаданные источника временно скрыты.</p>{% endif %}
-    {% if entry.rating %}<p>Моя оценка {{ entry.rating.total }} / 10</p>{% endif %}
-  </article>
-{% endfor %}
-</div>
-<p data-library-empty {% if page.object_list %}hidden{% endif %}>Здесь пока пусто. <a href="/catalog/">Найдите произведение в каталоге</a>.</p>
-{% include 'pagination.html' %}
+{% include 'collection/list.html' %}
 {% endblock %}

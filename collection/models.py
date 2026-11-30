@@ -8,6 +8,7 @@ class Entry(models.Model):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     work = models.ForeignKey("catalog.Work", on_delete=models.PROTECT)
     added = models.BooleanField(default=False)
+    added_at = models.DateTimeField(null=True, blank=True)
     watched = models.BooleanField(default=False)
     want_to_watch = models.BooleanField(default=False)
     favorite = models.BooleanField(default=False)
