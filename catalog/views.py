@@ -1,8 +1,10 @@
 from django import forms
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.core.paginator import Paginator
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
+from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_GET, require_POST
 from collection.services import add_to_library, library_for
 from collection.views import detail_state
@@ -11,6 +13,10 @@ from . import provider
 from .presentation import present, visible_works
 from .kinopoisk import Unavailable
 from django.conf import settings
+
+
+def actor_for(user):
+    return salted_hmac("catalog.provider.actor", str(user.pk)).hexdigest()
 
 
 class SearchForm(forms.Form):
@@ -35,13 +41,14 @@ class AddForm(forms.Form):
 
 @require_GET
 def catalog(request):
+    authenticated = request.user.is_authenticated
     form = SearchForm(request.GET)
     works = Work.objects.none()
     status = 200
     if form.is_valid():
         works = visible_works(
             Work.objects.filter(title__icontains=form.cleaned_data["q"]),
-            authenticated=request.user.is_authenticated,
+            authenticated=authenticated,
         )
     else:
         status = 422
@@ -52,6 +59,8 @@ def catalog(request):
             "form": form,
             "page": Paginator(works, 24).get_page(request.GET.get("page")),
             "query": form.cleaned_data.get("q", "") if form.is_valid() else "",
+            "show_external": request.user.is_authenticated
+            or provider.synthetic_guest_enabled(),
             "posters_enabled": settings.KINOPOISK_POSTERS_APPROVED,
         },
         status=status,
@@ -130,22 +139,28 @@ def add(request, pk):
     return HttpResponse(status=303, headers={"Location": "/me/library/"})
 
 
-@login_required
 @require_GET
 def external_search(request):
+    authenticated = request.user.is_authenticated
+    if not authenticated and not provider.synthetic_guest_enabled():
+        return redirect_to_login(request.get_full_path())
     form = ExternalSearchForm(request.GET)
     if not form.is_valid() or not form.cleaned_data["q"]:
         return HttpResponse("Некорректный поисковый запрос.", status=422)
     query = form.cleaned_data["q"]
     page = form.cleaned_data["external_page"] or 1
-    payload, notice = provider.search(query, page)
-    # A local match on any local page must not also appear as an external card.
-    local_ids = set(
-        ExternalRef.objects.filter(
-            provider="kinopoisk_unofficial", work__title__icontains=query
-        ).values_list("external_id", flat=True)
-    )
-    items = [row for row in payload["items"] if row["external_id"] not in local_ids]
+    if authenticated:
+        payload, notice = provider.search(query, page, actor=actor_for(request.user))
+        # A local match on any local page must not also appear as an external card.
+        local_ids = set(
+            ExternalRef.objects.filter(
+                provider="kinopoisk_unofficial", work__title__icontains=query
+            ).values_list("external_id", flat=True)
+        )
+        items = [row for row in payload["items"] if row["external_id"] not in local_ids]
+    else:
+        payload, notice = provider.synthetic_guest_search(query, page)
+        items = payload["items"]
     return render(
         request,
         "catalog/external.html",
@@ -155,7 +170,7 @@ def external_search(request):
             "query": query,
             "external_page": page,
             "next_external_page": page + 1 if page < payload["pages"] else None,
-            "posters_enabled": settings.KINOPOISK_POSTERS_APPROVED,
+            "posters_enabled": authenticated and settings.KINOPOISK_POSTERS_APPROVED,
         },
     )
 
@@ -174,6 +189,7 @@ def import_selected(request):
             form.cleaned_data["external_id"],
             form.cleaned_data["q"],
             form.cleaned_data["external_page"],
+            actor=actor_for(request.user),
         )
     except Unavailable:
         return render(

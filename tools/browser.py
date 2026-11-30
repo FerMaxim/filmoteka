@@ -237,6 +237,32 @@ with sync_playwright() as playwright:
         print(
             "Browser login, search, selection, add, reload and responsive checks passed"
         )
+    if os.environ.get("FILMOTEKA_FIXTURE_GUEST_PREVIEW") == "1":
+        guest = browser.new_context(reduced_motion="reduce")
+        guest_page = guest.new_page()
+        guest_page.on("pageerror", lambda error: errors.append(str(error)))
+        guest_page.goto(url + "/catalog/?q=маяк")
+        assert guest_page.get_by_role("heading", name="Синтетический маяк").is_visible()
+        guest_page.goto(url + "/catalog/?q=горизонт")
+        result = guest_page.locator("#external-results")
+        if revoked:
+            assert "Синтетический горизонт" not in guest_page.content()
+            assert result.count() == 0
+        else:
+            result.get_by_role(
+                "heading", name="Синтетический горизонт", exact=True
+            ).first.wait_for()
+            assert result.locator("img, form").count() == 0
+            for width in (390, 1440):
+                guest_page.set_viewport_size({"width": width, "height": 960})
+                assert guest_page.evaluate(
+                    "document.documentElement.scrollWidth <= innerWidth"
+                )
+                guest_page.screenshot(
+                    path=str(artifacts / f"guest-cache-{width}.png"), full_page=True
+                )
+        guest.close()
+        print("Guest fixture preview, local search and revocation passed")
     assert not errors, errors
     browser.close()
 

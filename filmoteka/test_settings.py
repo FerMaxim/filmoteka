@@ -26,3 +26,4 @@ LOCAL_ACCOUNTS = True
 if os.environ.get("FILMOTEKA_BROWSER_INBOX"):
     EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
     EMAIL_FILE_PATH = os.environ["FILMOTEKA_BROWSER_INBOX"]
+KINOPOISK_SYNTHETIC_GUEST = os.environ.get("FILMOTEKA_TEST_GUEST_KINOPOISK") == "1"
