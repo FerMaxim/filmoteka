@@ -46,6 +46,14 @@ urlpatterns += [
     path("me/library/", catalog_views.library),
     path("me/profile/", profiles.own_profile, name="my-profile"),
     path("me/profile/edit/", profiles.edit_profile, name="my-profile-edit"),
+    path(
+        "me/profile/images/<str:kind>/", profiles.change_image, name="my-profile-image"
+    ),
+    path(
+        "p/<uuid:public_id>/images/<str:kind>/",
+        profiles.profile_image,
+        name="profile-image",
+    ),
     path("p/<uuid:public_id>/", profiles.public_profile, name="public-profile"),
     path(
         "p/<uuid:public_id>/<str:tab>/",
