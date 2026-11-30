@@ -19,6 +19,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
+from .enrollment import delivery_link, link_base
 from .limits import allowed
 from .models import EmailChange, MailIdentity, MailRequest, User
 
@@ -46,7 +47,7 @@ def settings_redirect(request, message):
 
 
 def enqueue(address, mode, *, origin="", nonce=None):
-    if address and settings.LOCAL_ACCOUNTS:
+    if address and settings.ACCOUNT_MAIL_ENABLED:
         MailRequest.objects.create(
             email=address, mode=mode, origin=origin, change_nonce=nonce
         )
@@ -60,14 +61,14 @@ def deliver_settings_mail(job):
             return
         token = signing.dumps(str(job.change_nonce), salt=SALT)
         subject = "Filmoteka · подтвердите новый email"
-        message = job.origin + "#" + token
+        message = delivery_link(job, "account-email-finish", token)
     elif job.mode == "changed":
         subject = "Filmoteka · email изменён"
         message = "Подтверждённый адрес вашего аккаунта Filmoteka был изменён."
     else:
         subject = "Filmoteka · пароль изменён"
         message = "Пароль вашего аккаунта Filmoteka был изменён."
-    send_mail(subject, message, None, [job.email])
+    return send_mail(subject, message, None, [job.email])
 
 
 def issue_change(request, user, form):
@@ -95,7 +96,7 @@ def issue_change(request, user, form):
         enqueue(
             address,
             "change",
-            origin=request.build_absolute_uri(reverse("account-email-finish")),
+            origin=link_base(request, "account-email-finish"),
             nonce=change.nonce,
         )
         return True
@@ -108,7 +109,7 @@ def issue_change(request, user, form):
 @require_http_methods(["GET", "POST"])
 def account_settings(request):
     password_form = PasswordChangeForm(request.user)
-    email_form = EmailChangeForm() if settings.LOCAL_ACCOUNTS else None
+    email_form = EmailChangeForm() if settings.ACCOUNT_MAIL_ENABLED else None
     if request.method == "POST":
         action = request.POST.get("action")
         if action not in {"password", "email"} or (

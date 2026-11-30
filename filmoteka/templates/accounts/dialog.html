@@ -4,14 +4,14 @@
   <form method="dialog" class="auth-close"><button aria-label="Закрыть окно" title="Закрыть">×</button></form>
   <div class="auth-modes" aria-label="Режим авторизации">
     <button type="button" data-mode="login">Вход</button>
-    <button type="button" data-mode="register">Регистрация</button>
+    {% if account_request %}<button type="button" data-mode="register">Регистрация</button>{% endif %}
   </div>
   <h2 id="auth-title" tabindex="-1">Вход в аккаунт</h2>
   <form id="guest-login" method="post" action="/accounts/login/">
     {% csrf_token %}
     <label>Логин<input name="username" autocomplete="username" required></label>
     <label>Пароль<input name="password" type="password" autocomplete="current-password" required></label>
-    <button type="button" class="auth-link" data-mode="reset">Забыли пароль?</button>
+    {% if account_request %}<button type="button" class="auth-link" data-mode="reset">Забыли пароль?</button>{% endif %}
     <input type="hidden" name="next" value="{{ request.get_full_path }}">
     <button class="primary">Войти</button>
   </form>
@@ -25,7 +25,7 @@
       <p id="auth-help"></p>
       <button class="primary">Получить ссылку</button>
     </form>
-    {% else %}<p>Отправка писем в этой сборке недоступна.</p>{% endif %}
+    {% endif %}
     <p role="status" id="auth-status"></p>
   </section>
 </dialog>

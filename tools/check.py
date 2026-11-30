@@ -115,7 +115,21 @@ def test_env():
             key: value
             for key, value in os.environ.items()
             if not key.upper().startswith(
-                ("PG", "POSTGRES_", "DJANGO_", "FILMOTEKA_TEST_", "KINOPOISK_")
+                (
+                    "PG",
+                    "POSTGRES_",
+                    "DJANGO_",
+                    "FILMOTEKA_TEST_",
+                    "FILMOTEKA_SMTP",
+                    "FILMOTEKA_MAIL_",
+                    "FILMOTEKA_LOCAL_",
+                    "FILMOTEKA_PRODUCTION",
+                    "FILMOTEKA_SHOW_PROTOTYPE",
+                    "FILMOTEKA_PUBLIC_ORIGIN",
+                    "FILMOTEKA_HSTS_",
+                    "FILMOTEKA_TRUSTED_PROXIES",
+                    "KINOPOISK_",
+                )
             )
             and key.upper() != "DATABASE_URL"
         },

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import time
 import unicodedata
 import uuid
@@ -26,6 +27,7 @@ class LocalDenied(api.Unavailable):
 
 
 NOTICE = "Внешний поиск временно недоступен. Локальные произведения доступны."
+logger = logging.getLogger("filmoteka.catalog")
 
 
 def normalized_query(query):
@@ -101,6 +103,7 @@ def result_for(key, *, query=None, page=1, ident=None, actor=""):
         raise api.Unavailable()
     result = cached(key)
     if result:
+        logger.info("kinopoisk cache=hit")
         return result.payload, result.fetched_at
     if not api.enabled():
         raise api.Unavailable()
@@ -117,18 +120,31 @@ def result_for(key, *, query=None, page=1, ident=None, actor=""):
         result = cached(key)
         if result:
             return result.payload, result.fetched_at
-        reserve(actor)
+        try:
+            reserve(actor)
+        except LocalDenied:
+            logger.info("kinopoisk cache=miss attempt=denied")
+            raise
+        started = time.monotonic()
+        status = 200
         try:
             payload = api.normalize_response(
                 api.fetch(query=query, page=page, ident=ident), ident
             )
         except api.Unavailable as error:
+            status = error.status
             pause(error.status)
             previous = SearchCache.objects.filter(pk=key).first()
             payload = {
                 **(previous.payload if previous else {"items": [], "pages": 0}),
                 "unavailable": True,
             }
+        finally:
+            logger.info(
+                "kinopoisk cache=miss attempt=made status=%d duration_ms=%d",
+                status,
+                (time.monotonic() - started) * 1000,
+            )
         now = timezone.now()
         ttl = 10 if payload.get("unavailable") else (86400 if payload["items"] else 600)
         if ident and not payload.get("unavailable"):

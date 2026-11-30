@@ -39,7 +39,7 @@ mail.querySelector("form")?.addEventListener("submit", async event => {
   try {
     const response = await fetch(form.action, { method: "POST", body: new FormData(form) });
     if (current === generation) status.textContent = response.ok
-      ? "Если запрос доступен, письмо со ссылкой придёт на указанный адрес."
+      ? "Если запрос доступен, письмо со ссылкой придёт на указанный адрес. Если письма нет, проверьте спам или повторите запрос позже."
       : "Не удалось отправить запрос. Проверьте адрес и попробуйте позже.";
   } catch {
     if (current === generation) status.textContent = "Нет связи с сервером. Повторите отправку.";

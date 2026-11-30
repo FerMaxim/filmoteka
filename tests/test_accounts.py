@@ -144,9 +144,50 @@ def test_reset_response_does_not_wait_for_delivery(client):
             result = client.post(route, {"mode": "reset", "email": address})
             assert (result.status_code, result.content) == (202, b"")
         delivery.assert_not_called()
-        with pytest.raises(OSError):
-            deliver_next_link()
-    assert MailRequest.objects.count() == 2
+        assert deliver_next_link()
+        assert deliver_next_link()
+        assert not deliver_next_link()
+        assert delivery.call_count == 1
+    pending = MailRequest.objects.get()
+    assert pending.attempts == 1 and pending.next_attempt_at is not None
+    MailRequest.objects.update(next_attempt_at=timezone.now())
+    with patch("accounts.enrollment.send_mail", return_value=1) as delivery:
+        assert deliver_next_link()
+        delivery.assert_called_once()
+    assert not MailRequest.objects.exists()
+
+
+def test_delivery_uses_configured_origin_and_drops_permanent_rejection(
+    client, settings, caplog
+):
+    from smtplib import SMTPRecipientsRefused
+
+    from accounts.models import MailRequest
+
+    settings.ACCOUNT_PUBLIC_ORIGIN = "https://filmoteka.example"
+    address = "recipient@example.invalid"
+    assert (
+        client.post(
+            reverse("account-request"),
+            {
+                "mode": "register",
+                "email": address,
+            },
+        ).status_code
+        == 202
+    )
+    MailRequest.objects.update(origin="http://testserver/accounts/finish/")
+    error = SMTPRecipientsRefused({address: (550, b"private recipient information")})
+    with patch("accounts.enrollment.send_mail", side_effect=error) as delivery:
+        assert deliver_next_link()
+    assert delivery.call_args.args[1].startswith(
+        "https://filmoteka.example/accounts/finish/#"
+    )
+    assert not MailRequest.objects.exists()
+    assert (
+        address not in caplog.text
+        and "private recipient information" not in caplog.text
+    )
 
 
 def concurrent_posts(payloads):

@@ -30,6 +30,8 @@ class MailRequest(models.Model):
     origin = models.URLField(max_length=300)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     change_nonce = models.UUIDField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0, db_default=0)
+    next_attempt_at = models.DateTimeField(null=True, db_index=True)
 
 
 class EmailChange(models.Model):
