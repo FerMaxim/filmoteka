@@ -1,6 +1,8 @@
 import os
 import secrets
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from pathlib import Path
 
 import django
@@ -22,7 +24,8 @@ with connection.cursor() as cursor:
 
 from django.contrib.auth import get_user_model  # noqa: E402
 from django.core.management import call_command  # noqa: E402
-from catalog.models import Work  # noqa: E402
+from catalog.models import ExternalRef, Work  # noqa: E402
+from django.utils import timezone  # noqa: E402
 
 url = sys.argv[1]
 state = Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -37,6 +40,20 @@ if not reopen:
         username="browser-alice", password=password
     )
     work = Work.objects.get(title="Синтетический маяк")
+
+
+def expire_imported_fixture():
+    # Playwright owns the browser event loop. Isolate synchronous fixture writes.
+    try:
+        imported_work = Work.objects.get(external_refs__external_id="9000001")
+        Work.objects.filter(pk=imported_work.pk).update(year=2020)
+        now = timezone.now()
+        ExternalRef.objects.filter(work=imported_work).update(
+            fetched_at=now - timedelta(days=31), expires_at=now - timedelta(days=1)
+        )
+    finally:
+        connection.close()
+
 
 if revoked:
     imported = Work.objects.get(external_refs__external_id="9000001")
@@ -227,6 +244,49 @@ with sync_playwright() as playwright:
             )
         page.reload()
         assert page.get_by_text("В вашей библиотеке", exact=True).is_visible()
+        imported_url = page.url
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pool.submit(expire_imported_fixture).result()
+        # Force the poster to fail before the catalog module can register events.
+        catalog_scripts = []
+        page.route("**/static/catalog.js", lambda route: catalog_scripts.append(route))
+        page.goto(url + "/catalog/?q=горизонт", wait_until="commit")
+        local_poster = page.locator(".catalog-poster:has(img)").first
+        poster = local_poster.locator("img")
+        poster.wait_for(state="attached")
+        page.wait_for_function(
+            """() => {
+                const image = document.querySelector('.catalog-poster img');
+                return image?.complete && image.currentSrc && image.naturalWidth === 0;
+            }"""
+        )
+        assert not poster.is_visible()
+        assert local_poster.get_by_text("Постер недоступен").is_visible()
+        assert len(catalog_scripts) == 1
+        catalog_scripts[0].continue_()
+        page.unroute("**/static/catalog.js")
+        refresh = page.get_by_role(
+            "button", name="Обновить данные «Синтетический горизонт»"
+        )
+        refresh.wait_for()
+        assert not poster.is_visible()
+        assert (
+            page.locator(
+                '#external-results .server-work [name="external_id"][value="9000001"]'
+            ).count()
+            == 0
+        )
+        for width in (390, 1440):
+            page.set_viewport_size({"width": width, "height": 960})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.screenshot(
+                path=str(artifacts / f"catalog-refresh-{width}.png"), full_page=True
+            )
+        refresh.click()
+        page.wait_for_url(imported_url)
+        assert page.get_by_text("2024", exact=True).is_visible()
+        assert page.get_by_text("В вашей библиотеке", exact=True).is_visible()
+
         page.goto(url + "/me/library/")
         page.get_by_role(
             "heading", name="Синтетический горизонт", exact=True

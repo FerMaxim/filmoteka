@@ -34,7 +34,7 @@ def normalized_query(query):
 
 def cache_key(query, page):
     value = json.dumps(
-        [api.PROVIDER, 1, normalized_query(query), page], ensure_ascii=False
+        [api.PROVIDER, 2, normalized_query(query), page], ensure_ascii=False
     )
     return hashlib.sha256(value.encode()).hexdigest()
 
@@ -187,67 +187,76 @@ def search(query, page=1, *, actor=""):
         return (stale.payload if stale else {"items": [], "pages": 0}), NOTICE
 
 
-def import_work(ident, query, page, *, actor=""):
+def fresh_candidate(ident, query, page):
+    result = cached(cache_key(query, page))
+    if result and not result.payload.get("unavailable"):
+        for item in result.payload["items"]:
+            if item["external_id"] == str(ident):
+                return item, result.fetched_at
+    return None, None
+
+
+def import_work(ident, query, page, *, actor="", existing_only=False):
     if not settings.KINOPOISK_DATA_APPROVED:
         raise api.Unavailable()
-    ref = (
-        ExternalRef.objects.filter(provider=api.PROVIDER, external_id=str(ident))
-        .select_related("work")
-        .first()
-    )
-    if ref:
+    refs = ExternalRef.objects.filter(provider=api.PROVIDER, external_id=str(ident))
+    ref = refs.select_related("work").first()
+    if existing_only and ref is None:
+        raise api.Unavailable()
+    if ref and ref.expires_at > timezone.now():
         return ref.work
-    result = cached(cache_key(query, page))
-    item = (
-        next(
-            (
-                row
-                for row in result.payload.get("items", [])
-                if row["external_id"] == str(ident)
-            ),
-            None,
-        )
-        if result and not result.payload.get("unavailable")
-        else None
-    )
-    fetched = result.fetched_at if result else None
+
+    item, fetched = fresh_candidate(ident, query, page)
     if item is None:
-        payload, fetched = result_for("detail:" + str(ident), ident=ident, actor=actor)
+        if ref:
+            return ref.work
+        payload, fetched = result_for(
+            "detail:v2:" + str(ident), ident=ident, actor=actor
+        )
         if payload.get("unavailable"):
             raise api.Unavailable()
         item = payload["items"][0]
-    # Catalog import is atomic; HTTP invokes the independent collection service next.
+
+    fields = {
+        key: item[key]
+        for key in (
+            "title",
+            "kind",
+            "year",
+            "rating_kinopoisk",
+            "rating_imdb",
+            "poster_url",
+        )
+    }
+    expires = fetched + timedelta(days=30)
+    # Keep one Work even when two searches concurrently select the same provider ID.
     with transaction.atomic():
-        # Same stable lock serializes imports even from different search queries.
         key = "import:" + str(ident)
         FetchLease.objects.get_or_create(
             key=key, defaults={"expires_at": timezone.now()}
         )
         FetchLease.objects.select_for_update().get(pk=key)
-        ref = (
-            ExternalRef.objects.filter(provider=api.PROVIDER, external_id=str(ident))
-            .select_related("work")
-            .first()
-        )
+        ref = refs.select_related("work").first()
         if ref:
+            if ref.expires_at <= timezone.now() and fetched > ref.fetched_at:
+                Work.objects.filter(pk=ref.work_id).update(**fields)
+                refs.update(
+                    fetched_at=fetched,
+                    expires_at=expires,
+                    source_type=item["source_type"],
+                )
+                ref.work.refresh_from_db()
             return ref.work
-        fields = {
-            key: item[key]
-            for key in (
-                "title",
-                "kind",
-                "year",
-                "rating_kinopoisk",
-                "rating_imdb",
-                "poster_url",
-            )
-        }
+
+        if existing_only:
+            raise api.Unavailable()
         work = Work.objects.create(**fields)
-        ExternalRef.objects.create(
+        refs.create(
             work=work,
+            provider=api.PROVIDER,
             external_id=str(ident),
             fetched_at=fetched,
-            expires_at=fetched + timedelta(days=30),
+            expires_at=expires,
             source_type=item["source_type"],
         )
         return work

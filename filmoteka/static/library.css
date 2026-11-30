@@ -2,7 +2,7 @@
 
 .catalog-poster{width:100%;max-width:180px;aspect-ratio:2/3;position:relative;display:grid;place-items:center;background:var(--bg);border-radius:12px;overflow:hidden;color:#b7bdc5;margin:0 auto 20px}
 .catalog-poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--bg);z-index:1}
-.catalog-poster img[hidden]{display:none}.catalog-poster span{font-size:14px}.catalog-year{color:#b7bdc5}
+.catalog-poster img[hidden]{display:block;visibility:hidden}.catalog-poster span{font-size:14px}.catalog-year{color:#b7bdc5}
 .external-ratings{display:flex;flex-wrap:wrap;gap:24px;margin:16px 0}.external-ratings dt{font-size:13px;color:#b7bdc5}.external-ratings dd{margin:4px 0;font-size:20px;font-weight:600}
 .server-content section[aria-labelledby]{margin-top:48px}.server-detail .catalog-poster{max-width:240px;aspect-ratio:2/3;margin-left:0}
 
@@ -41,3 +41,5 @@
 .mail-finish label { display:block; margin-top:1rem; font-weight:600; }
 .mail-finish .helptext { display:block; margin:.4rem 0; font-size:.85rem; color:var(--muted); }
 .mail-finish .primary { margin-top:1.5rem; }
+
+.catalog-refresh { max-width: 100%; overflow-wrap: anywhere; }

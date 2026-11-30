@@ -44,3 +44,26 @@ class Profile(models.Model):
     user = models.OneToOneField(User, primary_key=True, on_delete=models.CASCADE)
     display_name = models.CharField(max_length=60)
     public_enabled = models.BooleanField(default=False)
+
+
+class ProfileImage(models.Model):
+    class Kind(models.TextChoices):
+        AVATAR = "avatar", "Аватар"
+        BACKGROUND = "background", "Фон"
+
+    profile = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name="images"
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    contents = models.BinaryField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("profile", "kind"), name="profile_image_kind_unique"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(kind__in=("avatar", "background")),
+                name="profile_image_kind_valid",
+            ),
+        ]

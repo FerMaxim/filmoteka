@@ -4,9 +4,31 @@
 <section class="login-panel profile-form">
   <a href="{% url 'my-profile' %}">Мой профиль</a>
   <h1>Редактировать профиль</h1>
-  <form method="post">
+  <form method="post" action="{% url 'my-profile-edit' %}">
     {% csrf_token %}{{ form.as_p }}
     <button class="primary" type="submit">Сохранить профиль</button>
   </form>
+  {% for image in images %}
+  <section class="profile-image-settings" aria-labelledby="{{ image.kind }}-heading">
+    <h2 id="{{ image.kind }}-heading">{{ image.label }}</h2>
+    {% if image.url %}<img class="profile-image-preview {{ image.kind }}" src="{{ image.url }}" alt="{{ image.label }} профиля">{% endif %}
+    {% if image.error %}<p id="{{ image.kind }}-error" class="errorlist" role="alert">{{ image.error }}</p>{% endif %}
+    {% if image.changed %}<p role="status">{{ image.changed }}</p>{% endif %}
+    <form method="post" enctype="multipart/form-data" action="{% url 'my-profile-image' image.kind %}">
+      {% csrf_token %}
+      <label for="{{ image.kind }}-file">{% if image.kind == "avatar" %}Файл аватара{% else %}Файл фона{% endif %}</label>
+      <p id="{{ image.kind }}-limits">JPEG, PNG или WebP до {{ image.input_mib }} МиБ</p>
+      <input id="{{ image.kind }}-file" name="image" type="file" accept="image/jpeg,image/png,image/webp" required
+        aria-describedby="{{ image.kind }}-limits{% if image.error %} {{ image.kind }}-error{% endif %}"{% if image.error %} aria-invalid="true"{% endif %}>
+      <button class="secondary" type="submit">{% if image.url %}Заменить{% else %}Загрузить{% endif %} {{ image.label|lower }}</button>
+    </form>
+    {% if image.url %}
+    <form method="post" action="{% url 'my-profile-image' image.kind %}">
+      {% csrf_token %}
+      <button class="secondary" type="submit" name="reset" value="1">Сбросить {{ image.label|lower }}</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endfor %}
 </section>
 {% endblock %}

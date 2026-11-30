@@ -1,9 +1,12 @@
+from unicodedata import category
+
 from django import forms
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.core.paginator import Paginator
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_GET, require_POST
 from collection.browsing import TABS, list_context
@@ -12,7 +15,7 @@ from collection.views import detail_state
 from .models import ExternalRef, Work
 from . import provider
 from .presentation import present, visible_works
-from .kinopoisk import Unavailable
+from .kinopoisk import PROVIDER, Unavailable
 from django.conf import settings
 
 
@@ -23,6 +26,17 @@ def actor_for(user):
 class SearchForm(forms.Form):
     q = forms.CharField(required=False, max_length=300, label="Название произведения")
 
+    def clean_q(self):
+        value = self.cleaned_data["q"]
+        if (
+            any(category(char) in {"Cc", "Cs"} for char in value)
+            or len(provider.normalized_query(value)) > 300
+        ):
+            raise forms.ValidationError(
+                "Сократите название или удалите недопустимые символы."
+            )
+        return value
+
 
 class ExternalSearchForm(SearchForm):
     external_page = forms.IntegerField(
@@ -30,10 +44,12 @@ class ExternalSearchForm(SearchForm):
     )
 
 
-class ImportForm(forms.Form):
+class ImportForm(SearchForm):
     external_id = forms.IntegerField(min_value=1, max_value=15000000)
     q = forms.CharField(max_length=300)
     external_page = forms.IntegerField(min_value=1, max_value=20)
+
+    refresh = forms.ChoiceField(choices=[("1", "Обновить данные")], required=False)
 
 
 class AddForm(forms.Form):
@@ -129,15 +145,32 @@ def external_search(request):
         return HttpResponse("Некорректный поисковый запрос.", status=422)
     query = form.cleaned_data["q"]
     page = form.cleaned_data["external_page"] or 1
+    refresh_refs = []
     if authenticated:
         payload, notice = provider.search(query, page, actor=actor_for(request.user))
-        # A local match on any local page must not also appear as an external card.
-        local_ids = set(
-            ExternalRef.objects.filter(
-                provider="kinopoisk_unofficial", work__title__icontains=query
-            ).values_list("external_id", flat=True)
-        )
-        items = [row for row in payload["items"] if row["external_id"] not in local_ids]
+        local_refs = {
+            ref.external_id: ref
+            for ref in ExternalRef.objects.filter(
+                provider=PROVIDER,
+                external_id__in=[row["external_id"] for row in payload["items"]],
+                work__title__icontains=query,
+            ).select_related("work")
+        }
+        items = [
+            row for row in payload["items"] if row["external_id"] not in local_refs
+        ]
+        if local_refs and not notice:
+            cache = provider.cached(provider.cache_key(query, page))
+            if cache and not cache.payload.get("unavailable"):
+                now = timezone.now()
+                for row in cache.payload["items"]:
+                    ref = local_refs.get(row["external_id"])
+                    if (
+                        ref
+                        and ref.expires_at <= now
+                        and ref.fetched_at < cache.fetched_at
+                    ):
+                        refresh_refs.append(ref)
     else:
         payload, notice = provider.synthetic_guest_search(query, page)
         items = payload["items"]
@@ -145,8 +178,11 @@ def external_search(request):
         request,
         "catalog/external.html",
         {
-            "items": items,
+            "items": [
+                {**row, "kind_label": Work.Kind(row["kind"]).label} for row in items
+            ],
             "notice": notice,
+            "refresh_refs": refresh_refs,
             "query": query,
             "external_page": page,
             "next_external_page": page + 1 if page < payload["pages"] else None,
@@ -160,16 +196,19 @@ def external_search(request):
 def import_selected(request):
     form = ImportForm(request.POST)
     if (
-        set(request.POST) - {"csrfmiddlewaretoken", "external_id", "q", "external_page"}
+        set(request.POST)
+        - {"csrfmiddlewaretoken", "external_id", "q", "external_page", "refresh"}
         or not form.is_valid()
     ):
         return HttpResponse("Некорректное добавление произведения.", status=422)
+    refresh = bool(form.cleaned_data["refresh"])
     try:
         work = provider.import_work(
             form.cleaned_data["external_id"],
             form.cleaned_data["q"],
             form.cleaned_data["external_page"],
             actor=actor_for(request.user),
+            existing_only=refresh,
         )
     except Unavailable:
         return render(
@@ -178,5 +217,6 @@ def import_selected(request):
             {"query": form.cleaned_data["q"]},
             status=503,
         )
-    add_to_library(owner=request.user, work=work)
+    if not refresh:
+        add_to_library(owner=request.user, work=work)
     return HttpResponse(status=303, headers={"Location": f"/works/{work.pk}/"})

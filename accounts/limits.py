@@ -34,7 +34,9 @@ def allowed(request, action, identity, *, mailing=False):
     now = timezone.now()
     address = client_address(request)
     identity = identity.casefold()
-    if mailing:
+    if action == "profile-image":
+        scopes = [("ip", address, 60), ("identity", identity, 12)]
+    elif mailing:
         scopes = [("global", "", 120), ("ip", address, 25), ("identity", identity, 4)]
     else:
         # Avoid consuming a shared login quota across unrelated client addresses.
