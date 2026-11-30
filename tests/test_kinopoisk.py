@@ -17,7 +17,7 @@ from catalog.models import (
     SearchCache,
     Work,
 )
-from collection.models import Entry
+from collection.models import Entry, Rating
 from tests.kinopoisk_fixtures import ITEMS, response
 
 pytestmark = []
@@ -529,6 +529,7 @@ def test_fresh_selected_result_refreshes_expired_work_in_place(transport, client
     entry = Entry.objects.create(
         owner=user, work=work, watched=True, favorite=True, version=6
     )
+    rating = Rating.objects.create(entry=entry, impression=8, total=8)
     now = timezone.now()
     ref.fetched_at = now - timedelta(days=31)
     ref.expires_at = now - timedelta(days=1)
@@ -546,6 +547,7 @@ def test_fresh_selected_result_refreshes_expired_work_in_place(transport, client
         ("stale", now, -1, False),
         ("error", now, 2, True),
         ("fresh", now, 2, False),
+        (work.title, now, 2, False),
     ):
         SearchCache.objects.create(
             key=provider.cache_key(label, 1),
@@ -558,9 +560,21 @@ def test_fresh_selected_result_refreshes_expired_work_in_place(transport, client
     html = client.get("/catalog/external/?q=fresh").content.decode()
     assert "Сериал" in html and "0,0" in html
 
-    result = client.post(
-        "/catalog/import/", {"external_id": 9000001, "q": "fresh", "external_page": 1}
+    query = work.title
+    assert client.get("/catalog/", {"q": query}).context["page"].object_list[0] == work
+    fragment = client.get("/catalog/external/", {"q": query})
+    assert not fragment.context["items"]
+    assert fragment.context["refresh_refs"] == [ref]
+    assert 'name="refresh" value="1"' in fragment.content.decode()
+    work.refresh_from_db()
+    assert work.title == query
+
+    data = {"external_id": 9000001, "q": query, "external_page": 1, "refresh": "1"}
+    assert (
+        client.post("/catalog/import/", {**data, "external_id": 9000010}).status_code
+        == 503
     )
+    result = client.post("/catalog/import/", data)
     assert result.status_code == 303 and result["Location"] == f"/works/{work.pk}/"
     assert transport.call_count == 1
     work.refresh_from_db()
@@ -570,7 +584,9 @@ def test_fresh_selected_result_refreshes_expired_work_in_place(transport, client
     assert work.year == 2025 and work.rating_imdb == 0 and work.rating_kinopoisk is None
     assert not work.poster_url
     assert ref.fetched_at == now and ref.expires_at == now + timedelta(days=30)
-    assert entry.added and entry.watched and entry.favorite and entry.version == 7
+    assert not entry.added and entry.watched and entry.favorite and entry.version == 6
+    rating.refresh_from_db()
+    assert rating.total == 8
     assert (
         Work.objects.count()
         == ExternalRef.objects.count()

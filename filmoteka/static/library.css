@@ -41,3 +41,5 @@
 .mail-finish label { display:block; margin-top:1rem; font-weight:600; }
 .mail-finish .helptext { display:block; margin:.4rem 0; font-size:.85rem; color:var(--muted); }
 .mail-finish .primary { margin-top:1.5rem; }
+
+.catalog-refresh { max-width: 100%; overflow-wrap: anywhere; }

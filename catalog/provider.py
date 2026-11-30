@@ -196,11 +196,13 @@ def fresh_candidate(ident, query, page):
     return None, None
 
 
-def import_work(ident, query, page, *, actor=""):
+def import_work(ident, query, page, *, actor="", existing_only=False):
     if not settings.KINOPOISK_DATA_APPROVED:
         raise api.Unavailable()
     refs = ExternalRef.objects.filter(provider=api.PROVIDER, external_id=str(ident))
     ref = refs.select_related("work").first()
+    if existing_only and ref is None:
+        raise api.Unavailable()
     if ref and ref.expires_at > timezone.now():
         return ref.work
 
@@ -246,6 +248,8 @@ def import_work(ident, query, page, *, actor=""):
                 ref.work.refresh_from_db()
             return ref.work
 
+        if existing_only:
+            raise api.Unavailable()
         work = Work.objects.create(**fields)
         refs.create(
             work=work,
