@@ -1,6 +1,6 @@
 {% if personal %}<div class="poster-actions">{% endif %}
 <div class="catalog-poster">
-{% if posters_enabled and item.poster_url %}<img src="{{ item.poster_url }}" loading="lazy" referrerpolicy="no-referrer" alt="Постер: {{ item.title }}" width="180" height="270">{% endif %}
+{% if posters_enabled and item.poster_url %}<img src="{{ item.poster_url }}" loading="lazy" referrerpolicy="no-referrer" alt="Постер: {{ item.title }}" width="180" height="270" hidden>{% endif %}
 <span>Постер недоступен</span></div>
 {% if personal %}{% include "collection/marks.html" with work=item %}</div>{% endif %}
 <p class="catalog-year">{% if item.year %}{{ item.year }}{% else %}Год не указан{% endif %}</p>

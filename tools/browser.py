@@ -247,11 +247,29 @@ with sync_playwright() as playwright:
         imported_url = page.url
         with ThreadPoolExecutor(max_workers=1) as pool:
             pool.submit(expire_imported_fixture).result()
-        page.goto(url + "/catalog/?q=горизонт")
+        # Force the poster to fail before the catalog module can register events.
+        catalog_scripts = []
+        page.route("**/static/catalog.js", catalog_scripts.append)
+        page.goto(url + "/catalog/?q=горизонт", wait_until="commit")
+        local_poster = page.locator(".catalog-poster:has(img)").first
+        poster = local_poster.locator("img")
+        poster.wait_for(state="attached")
+        page.wait_for_function(
+            """() => {
+                const image = document.querySelector('.catalog-poster img');
+                return image?.complete && image.currentSrc && image.naturalWidth === 0;
+            }"""
+        )
+        assert not poster.is_visible()
+        assert local_poster.get_by_text("Постер недоступен").is_visible()
+        assert len(catalog_scripts) == 1
+        catalog_scripts[0].continue_()
+        page.unroute("**/static/catalog.js")
         refresh = page.get_by_role(
             "button", name="Обновить данные «Синтетический горизонт»"
         )
         refresh.wait_for()
+        assert not poster.is_visible()
         assert (
             page.locator(
                 '#external-results .server-work [name="external_id"][value="9000001"]'
