@@ -249,7 +249,7 @@ with sync_playwright() as playwright:
             pool.submit(expire_imported_fixture).result()
         # Force the poster to fail before the catalog module can register events.
         catalog_scripts = []
-        page.route("**/static/catalog.js", catalog_scripts.append)
+        page.route("**/static/catalog.js", lambda route: catalog_scripts.append(route))
         page.goto(url + "/catalog/?q=горизонт", wait_until="commit")
         local_poster = page.locator(".catalog-poster:has(img)").first
         poster = local_poster.locator("img")
