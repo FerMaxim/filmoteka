@@ -1,0 +1,11 @@
+{% extends 'server_base.html' %}{% load static %}{% block content %}
+<section class="login-panel mail-finish">
+{% if error %}<h1>Ссылка недоступна</h1><p role="alert">{{ error }}</p><a href="/catalog/">Вернуться в каталог</a>
+{% elif form %}<h1>{% if registering %}Завершить регистрацию{% else %}Новый пароль{% endif %}</h1>
+<form method="post">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}">
+{% if registering %}{{ form.username.as_field_group }}{% endif %}
+{{ form.new_password1.as_field_group }}{{ form.new_password2.as_field_group }}
+<button class="primary">{% if registering %}Создать аккаунт{% else %}Сохранить пароль{% endif %}</button></form>
+{% else %}<h1>Подтверждение почты</h1><form id="mail-proof" method="post">{% csrf_token %}<input type="hidden" name="token"><button class="primary">Продолжить</button></form>
+<script type="module" src="{% static 'mail-proof.js' %}"></script>{% endif %}
+</section>{% endblock %}

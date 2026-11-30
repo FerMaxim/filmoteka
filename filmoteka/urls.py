@@ -1,3 +1,5 @@
+from django.conf import settings
+from accounts import enrollment
 from accounts.views import SignInView, SignOutView
 from catalog import views as catalog_views
 
@@ -42,3 +44,9 @@ urlpatterns += [
     path("me/library/", catalog_views.library),
     path("me/works/<int:pk>/library/", catalog_views.add),
 ]
+
+if settings.LOCAL_ACCOUNTS:
+    urlpatterns += [
+        path("accounts/request/", enrollment.request_link, name="account-request"),
+        path("accounts/finish/", enrollment.finish, name="account-finish"),
+    ]

@@ -105,6 +105,9 @@ with sync_playwright() as playwright:
                 "Library, imported catalog work and database session survived application restart"
             )
     else:
+        from tools.browser_accounts import check_accounts
+
+        check_accounts(page, url, artifacts)
         page.goto(url + "/")
         page.get_by_role("link", name="Открыть каталог", exact=True).click()
         page.wait_for_url(url + "/catalog/")

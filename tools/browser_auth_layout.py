@@ -1,5 +1,5 @@
 def assert_primary_button_centered(button):
-    assert button.is_visible()
+    button.wait_for(state="visible")
     delta = button.evaluate(
         """button => {
             const text = document.createRange();

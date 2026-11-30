@@ -8,3 +8,24 @@ class User(AbstractUser):
 
     class Meta(AbstractUser.Meta):
         db_table = "auth_user"
+
+
+class MailIdentity(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField(unique=True)
+    user = models.OneToOneField(User, null=True, on_delete=models.CASCADE)
+    nonce = models.UUIDField(default=uuid.uuid4)
+
+
+class RequestWindow(models.Model):
+    key = models.CharField(max_length=64, primary_key=True)
+    expires = models.DateTimeField(db_index=True)
+    count = models.PositiveIntegerField(default=0)
+
+
+class MailRequest(models.Model):
+    email = models.EmailField()
+    mode = models.CharField(max_length=8)
+    next_path = models.TextField()
+    origin = models.URLField(max_length=300)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)

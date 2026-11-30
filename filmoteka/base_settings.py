@@ -1,4 +1,5 @@
 import os
+from ipaddress import ip_network
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -46,6 +47,28 @@ TEMPLATES = [
 ]
 STATICFILES_DIRS = [BASE_DIR / "filmoteka/static"]
 
+# The direct peer must be explicitly trusted before X-Forwarded-For is used.
+FILMOTEKA_TRUSTED_PROXIES = tuple(
+    ip_network(value.strip(), strict=False)
+    for value in os.environ.get("FILMOTEKA_TRUSTED_PROXIES", "").split(",")
+    if value.strip()
+)
+
+LOCAL_ACCOUNTS = os.environ.get("FILMOTEKA_LOCAL_ACCOUNTS") == "1"
+EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+if LOCAL_ACCOUNTS and os.environ.get("FILMOTEKA_LOCAL_INBOX"):
+    EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
+    EMAIL_FILE_PATH = os.environ["FILMOTEKA_LOCAL_INBOX"]
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation." + name}
+    for name in [
+        "MinimumLengthValidator",
+        "CommonPasswordValidator",
+        "NumericPasswordValidator",
+        "UserAttributeSimilarityValidator",
+    ]
+]
 AUTH_USER_MODEL = "accounts.User"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "/accounts/login/"
