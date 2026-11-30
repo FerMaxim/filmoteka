@@ -69,3 +69,9 @@ class RatingEmotion(models.Model):
                 fields=["rating", "emotion"], name="rating_emotion_unique"
             )
         ]
+
+
+class Recommendation(models.Model):
+    entry = models.OneToOneField(Entry, on_delete=models.CASCADE, primary_key=True)
+    description = models.CharField(max_length=1000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)

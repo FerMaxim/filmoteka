@@ -1,0 +1,16 @@
+{% load static %}
+<article class="film" data-personal>
+  <div class="cover">
+    <div class="art">
+      {% if posters_enabled and entry.work.poster_url %}<img src="{{ entry.work.poster_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+    </div>
+    <div class="card-glint"></div>
+    {% if entry.rating %}<span class="rating" aria-label="Личная оценка {{ entry.rating.total }} из 10">{{ entry.rating.total }}</span>{% endif %}
+    <div class="art-text" aria-hidden="true"><strong>{{ entry.work.title }}</strong></div>
+  </div>
+  <div class="film-info">
+    <div><h2><a href="/works/{{ entry.work_id }}/">{{ entry.work.title }}</a></h2><p class="meta">{% if entry.work.year %}{{ entry.work.year }} · {% endif %}{{ entry.work.get_kind_display }}</p></div>
+  </div>
+  {% include 'collection/marks.html' with work=entry.work %}
+  {% if selected == 'recommendations' and entry.recommendation.description %}<p class="description recommendation-copy">{{ entry.recommendation.description }}</p>{% endif %}
+</article>

@@ -10,6 +10,7 @@ from .services import library_for
 
 TABS = {
     "rated": "Оценённые",
+    "recommendations": "Рекомендации",
     "favorite": "Избранное",
     "want_to_watch": "Хочу посмотреть",
     "watched": "Просмотрено",

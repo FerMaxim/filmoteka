@@ -1,0 +1,8 @@
+{% extends 'server_base.html' %}
+{% block title %}Мой профиль · Filmoteka{% endblock %}
+{% block content %}
+<div class="server-profile">
+  {% include 'accounts/profile_hero.html' with own=True %}
+  {% include 'collection/list.html' with profile_grid=True %}
+</div>
+{% endblock %}

@@ -3,5 +3,16 @@
 <p>Моя оценка <span data-rating-summary>{% if rating %}{{ rating.total }} / 10{% else %}—{% endif %}</span></p>
 <button class="secondary" type="button" data-open-rating>Оценить</button>
 {% include "collection/rating.html" %}
+{% url 'recommend' work.pk as recommendation_url %}
+{% if recommendation_url %}
+<form class="recommendation-form" method="post" action="{{ recommendation_url }}">
+  {% csrf_token %}
+  <input type="hidden" name="version" value="{{ entry.version|default:1 }}">
+  <label for="recommendation-text">Описание рекомендации (необязательно)</label>
+  <textarea id="recommendation-text" name="description" maxlength="1000" rows="2">{{ recommendation.description }}</textarea>
+  <button class="secondary" type="submit">{% if recommendation %}Сохранить рекомендацию{% else %}Порекомендовать{% endif %}</button>
+  {% if recommendation %}<button class="secondary" type="submit" name="remove" value="1">Снять рекомендацию</button>{% endif %}
+</form>
+{% endif %}
 {% endif %}
 <p role="status" data-library-status></p>{% if error %}<p role="alert">{{ error }}</p>{% endif %}{% if saved %}<p role="status">В вашей библиотеке</p><a class="primary" href="/me/library/">Открыть библиотеку</a>{% elif not user.is_authenticated %}<a class="primary" href="/accounts/login/?next={{ request.get_full_path|urlencode }}" data-auth="login">Добавить в библиотеку</a>{% else %}<form method="post" action="/me/works/{{ work.pk }}/library/">{% csrf_token %}<input type="hidden" name="added" value="true"><button class="primary" type="submit">Добавить в библиотеку</button></form>{% endif %}</section>{% endblock %}

@@ -8,6 +8,7 @@ from playwright.sync_api import sync_playwright
 
 from filmoteka.test_postgresql.base import validate_target, verify_identity
 from tools.browser_auth_layout import assert_primary_button_centered
+from tools.browser_profiles import check_creation, check_restored
 
 marker, target = validate_target()
 django.setup()
@@ -39,6 +40,8 @@ if not reopen:
 
 if revoked:
     imported = Work.objects.get(external_refs__external_id="9000001")
+elif reopen:
+    profile_owner = get_user_model().objects.get(username="browser-registered")
 
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch()
@@ -112,12 +115,13 @@ with sync_playwright() as playwright:
             print(
                 "Library, imported catalog work and database session survived application restart"
             )
+            check_restored(context, url, profile_owner.public_id)
     else:
         from tools.browser_accounts import check_accounts
 
         from tools.browser_ratings import check_ratings
 
-        check_accounts(page, url, artifacts)
+        check_accounts(page, url, artifacts, after_sign_in=check_creation)
         page.goto(url + "/")
         page.get_by_role("link", name="Открыть каталог", exact=True).click()
         page.wait_for_url(url + "/catalog/")
@@ -157,6 +161,7 @@ with sync_playwright() as playwright:
             "link"
         ).click()
         page.get_by_role("button", name="Добавить в библиотеку").click()
+        page.wait_for_url(url + "/me/library/")
         page.reload()
         assert page.get_by_role("heading", name=work.title).count() == 1
         page.goto(url + f"/works/{work.pk}/")

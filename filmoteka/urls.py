@@ -1,5 +1,5 @@
 from django.conf import settings
-from accounts import enrollment, settings_views
+from accounts import enrollment, profiles, settings_views
 from accounts.views import SignInView, SignOutView
 from catalog import views as catalog_views
 from collection import views as collection_views
@@ -44,6 +44,19 @@ urlpatterns += [
     path("catalog/import/", catalog_views.import_selected),
     path("works/<int:pk>/", catalog_views.detail),
     path("me/library/", catalog_views.library),
+    path("me/profile/", profiles.own_profile, name="my-profile"),
+    path("me/profile/edit/", profiles.edit_profile, name="my-profile-edit"),
+    path("p/<uuid:public_id>/", profiles.public_profile, name="public-profile"),
+    path(
+        "p/<uuid:public_id>/<str:tab>/",
+        profiles.public_profile,
+        name="public-profile-tab",
+    ),
+    path(
+        "me/works/<int:pk>/recommendation/",
+        collection_views.recommend,
+        name="recommend",
+    ),
     path("me/works/<int:pk>/library/", catalog_views.add),
 ]
 
