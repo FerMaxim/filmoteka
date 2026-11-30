@@ -5,6 +5,8 @@ import subprocess
 import sys
 import os
 
+from playwright.sync_api import expect
+
 from tools.browser_auth_layout import assert_primary_button_centered
 
 
@@ -79,4 +81,38 @@ def check_accounts(page, url, artifacts):
     page.locator("main input[name=password]").fill("Blue-Screen-842!")
     page.locator("main button[type=submit]").click()
     page.wait_for_url(origin)
+    page.get_by_role("link", name="Аккаунт", exact=True).click()
+    expect(page.get_by_text(address, exact=True)).to_be_visible()
+    for width in (390, 1440):
+        page.set_viewport_size({"width": width, "height": 960})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.screenshot(
+            path=str(artifacts / f"account-settings-{width}.png"), full_page=True
+        )
+    before = set(inbox.glob("*.log"))
+    page.get_by_label("Новый email").fill("browser-updated@example.invalid")
+    page.locator("input[name=password]").fill("Blue-Screen-842!")
+    page.get_by_role("button", name="Подтвердить новый email").click()
+    page.wait_for_url(url + "/me/account/")
+    expect(page.get_by_role("status")).to_contain_text("Проверьте почту")
+    subprocess.run(
+        [sys.executable, "manage.py", "deliver_account_mail"], check=True, timeout=20
+    )
+    (mail_path,) = set(inbox.glob("*.log")) - before
+    body = (
+        BytesParser(policy=policy.default)
+        .parsebytes(mail_path.read_bytes())
+        .get_content()
+    )
+    link = next(
+        line
+        for line in body.splitlines()
+        if line.startswith(url + "/accounts/email/confirm/#")
+    )
+    page.goto(link)
+    page.get_by_role("button", name="Подтвердить", exact=True).click()
+    page.wait_for_url(url + "/me/account/")
+    expect(
+        page.get_by_text("browser-updated@example.invalid", exact=True)
+    ).to_be_visible()
     page.get_by_role("button", name="Выйти").click()

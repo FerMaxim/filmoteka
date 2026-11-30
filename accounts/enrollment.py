@@ -69,6 +69,11 @@ def deliver_next_link():
 
 
 def deliver_link(job):
+    if job.mode in {"change", "changed", "password"}:
+        from .settings_views import deliver_settings_mail
+
+        deliver_settings_mail(job)
+        return
     address = job.email
     if job.mode == "register":
         if User.objects.filter(email__iexact=address).exists():

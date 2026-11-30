@@ -1,0 +1,16 @@
+{% extends 'server_base.html' %}{% load static %}
+{% block title %}Подтверждение email · Filmoteka{% endblock %}
+{% block content %}
+<section class="login-panel">
+  {% if invalid %}
+    <h1>Ссылка недоступна</h1>
+    <a href="{% url 'account-settings' %}">Открыть настройки аккаунта</a>
+  {% else %}
+    <h1>Подтвердить новый email</h1>
+    <form id="mail-proof" method="post">
+      {% csrf_token %}<input type="hidden" name="token"><button class="primary" type="submit">Подтвердить</button>
+    </form>
+    <script type="module" src="{% static 'mail-proof.js' %}"></script>
+  {% endif %}
+</section>
+{% endblock %}

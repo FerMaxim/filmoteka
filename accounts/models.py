@@ -29,3 +29,12 @@ class MailRequest(models.Model):
     next_path = models.TextField()
     origin = models.URLField(max_length=300)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    change_nonce = models.UUIDField(null=True, blank=True)
+
+
+class EmailChange(models.Model):
+    user = models.OneToOneField(User, primary_key=True, on_delete=models.CASCADE)
+    email = models.EmailField()
+    nonce = models.UUIDField(default=uuid.uuid4, unique=True)
+    password_stamp = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
