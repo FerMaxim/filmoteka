@@ -7,7 +7,7 @@ import unicodedata
 import uuid
 from datetime import timedelta
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models.functions import Greatest
 from django.utils import timezone
 from . import kinopoisk as api
@@ -39,7 +39,7 @@ def cache_key(query, page):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def reserve():
+def reserve(actor=""):
     now = timezone.now()
     scope = api.scope()
     with transaction.atomic():
@@ -55,7 +55,12 @@ def reserve():
             or ProviderAttempt.objects.filter(scope=scope).count() >= limit
         ):
             raise LocalDenied()
-        ProviderAttempt.objects.create(scope=scope, created_at=now)
+        if (
+            actor
+            and ProviderAttempt.objects.filter(scope=scope, actor=actor).count() >= 30
+        ):
+            raise LocalDenied()
+        ProviderAttempt.objects.create(scope=scope, actor=actor, created_at=now)
         delay = max(0, (state.next_allowed_at - now).total_seconds())
         if delay > 1:
             raise LocalDenied()
@@ -91,7 +96,7 @@ def claim(key):
         return lease.token
 
 
-def result_for(key, *, query=None, page=1, ident=None):
+def result_for(key, *, query=None, page=1, ident=None, actor=""):
     if not settings.KINOPOISK_DATA_APPROVED:
         raise api.Unavailable()
     result = cached(key)
@@ -112,7 +117,7 @@ def result_for(key, *, query=None, page=1, ident=None):
         result = cached(key)
         if result:
             return result.payload, result.fetched_at
-        reserve()
+        reserve(actor)
         try:
             payload = api.normalize_response(
                 api.fetch(query=query, page=page, ident=ident), ident
@@ -145,12 +150,35 @@ def result_for(key, *, query=None, page=1, ident=None):
         FetchLease.objects.filter(pk=key, token=token).update(expires_at=timezone.now())
 
 
-def search(query, page=1):
+def synthetic_guest_preview():
+    return (
+        getattr(settings, "KINOPOISK_TEST_FIXTURES", False)
+        and connection.settings_dict["ENGINE"] == "filmoteka.test_postgresql"
+        and getattr(settings, "KINOPOISK_SYNTHETIC_GUEST", False)
+    )
+
+
+def synthetic_guest_enabled():
+    return synthetic_guest_preview() and settings.KINOPOISK_DATA_APPROVED
+
+
+def synthetic_guest_search(query, page=1):
+    # This preview reads only the guarded disposable fixture database.
+    if synthetic_guest_enabled():
+        result = cached(cache_key(query, page))
+        if result and not result.payload.get("unavailable"):
+            return result.payload, ""
+    return {"items": [], "pages": 0}, NOTICE
+
+
+def search(query, page=1, *, actor=""):
     if not settings.KINOPOISK_DATA_APPROVED:
         return {"items": [], "pages": 0}, NOTICE
     key = cache_key(query, page)
     try:
-        payload, _ = result_for(key, query=normalized_query(query), page=page)
+        payload, _ = result_for(
+            key, query=normalized_query(query), page=page, actor=actor
+        )
         if payload.get("unavailable"):
             raise api.Unavailable()
         return payload, ""
@@ -159,7 +187,7 @@ def search(query, page=1):
         return (stale.payload if stale else {"items": [], "pages": 0}), NOTICE
 
 
-def import_work(ident, query, page):
+def import_work(ident, query, page, *, actor=""):
     if not settings.KINOPOISK_DATA_APPROVED:
         raise api.Unavailable()
     ref = (
@@ -184,7 +212,7 @@ def import_work(ident, query, page):
     )
     fetched = result.fetched_at if result else None
     if item is None:
-        payload, fetched = result_for("detail:" + str(ident), ident=ident)
+        payload, fetched = result_for("detail:" + str(ident), ident=ident, actor=actor)
         if payload.get("unavailable"):
             raise api.Unavailable()
         item = payload["items"][0]

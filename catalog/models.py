@@ -92,5 +92,6 @@ class ProviderBudget(models.Model):
 
 
 class ProviderAttempt(models.Model):
+    actor = models.CharField(max_length=64, blank=True)
     scope = models.CharField(max_length=64, db_index=True)
     created_at = models.DateTimeField(db_index=True)

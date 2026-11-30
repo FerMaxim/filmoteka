@@ -56,6 +56,7 @@ jobs:
       - name: Run the full native suite
         if: steps.scope.outputs.suite != 'docs'
         env:
+          FILMOTEKA_FIXTURE_GUEST_PREVIEW: "1"
           FILMOTEKA_CHECK_REPORT: ${{ runner.temp }}/filmoteka-full.log
         run: uv run --locked --no-sync python tools/check.py full
       - name: Upload the check report
