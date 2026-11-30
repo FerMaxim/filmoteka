@@ -2,7 +2,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .models import Entry, Rating
+from .models import Entry, Rating, Recommendation
 from .rating import CRITERIA, total_score
 
 
@@ -33,6 +33,7 @@ def library_for(owner, selected=""):
         "favorite": Q(favorite=True),
         "want_to_watch": Q(want_to_watch=True),
         "watched": Q(watched=True),
+        "recommendations": Q(recommendation__isnull=False),
     }
     included = Q(added=True)
     for condition in filters.values():
@@ -40,7 +41,7 @@ def library_for(owner, selected=""):
     return (
         Entry.objects.filter(owner=owner)
         .filter(filters.get(selected, included))
-        .select_related("work", "rating")
+        .select_related("work", "rating", "recommendation")
         .order_by("work__title", "pk")
     )
 
@@ -80,3 +81,30 @@ def save_rating(*, owner, work, version, scores, comment, emotions):
         entry.version += 1
         entry.save(update_fields=["version"])
     return entry, rating
+
+
+@transaction.atomic
+def set_recommendation(*, owner, work, version, description):
+    if description is None:
+        entry = Entry.objects.select_for_update().filter(owner=owner, work=work).first()
+        if entry is None:
+            if version != 1:
+                raise VersionConflict(1)
+            return
+    else:
+        entry = lock_entry(owner, work)
+    check_version(entry, version)
+    current = getattr(entry, "recommendation", None)
+    if description is None:
+        if current is None:
+            return
+        current.delete()
+    elif current is None:
+        Recommendation.objects.create(entry=entry, description=description)
+    elif description != current.description:
+        current.description = description
+        current.save(update_fields=["description"])
+    else:
+        return
+    entry.version += 1
+    entry.save(update_fields=["version"])

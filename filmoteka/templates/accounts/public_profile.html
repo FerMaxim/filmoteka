@@ -1,0 +1,19 @@
+{% extends 'server_base.html' %}
+{% block title %}{{ profile.name }} · Filmoteka{% endblock %}
+{% block content %}
+<div class="server-profile">
+  {% include 'accounts/profile_hero.html' %}
+  <nav class="profiletabs" aria-label="Разделы профиля">
+    {% for url, label, active in tabs %}<a href="{{ url }}"{% if active %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  <div class="server-grid">
+    {% for item in page %}
+    <article class="server-work">
+      <h2>{{ item.work__title }}</h2>
+      {% if tab == 'rated' %}<p>{{ item.rating__total }} / 10</p>{% elif item.recommendation__description %}<p class="recommendation-copy">{{ item.recommendation__description }}</p>{% endif %}
+    </article>
+    {% empty %}<p>Здесь пока пусто.</p>{% endfor %}
+  </div>
+  {% include 'pagination.html' %}
+</div>
+{% endblock %}

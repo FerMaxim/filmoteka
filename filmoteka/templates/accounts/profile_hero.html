@@ -1,0 +1,22 @@
+{% load static %}
+<section class="hero{% if background %} custom-background{% endif %}" aria-label="Профиль">
+  <div class="hero-back" aria-hidden="true">
+    <div class="base-scene {% if background %}photo{% else %}default-art{% endif %}"{% if background %} style="background-image: url('{% static background %}')"{% endif %}></div>
+  </div>
+  <div class="hero-title">
+    <div class="profile-row">
+      <div class="avatar large" aria-hidden="true">{% if profile.avatar %}<img src="{% static profile.avatar %}" alt="">{% else %}{{ profile.name|slice:':1'|upper }}{% endif %}</div>
+      <div class="identity">
+        <div class="name-row">
+          <h1 id="library-heading" tabindex="-1">{{ profile.name }}</h1>
+          {% if share %}<button type="button" class="share-icon" aria-label="Поделиться профилем" title="Поделиться профилем" data-share-profile="{{ share }}">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.5 6.6-4m-6.6 7 6.6 4"/></svg>
+          </button>{% endif %}
+        </div>
+        <small>{{ profile.tag }}</small>
+      </div>
+    </div>
+  </div>
+  {% if own %}<div class="scene-control"><a class="secondary" href="{% url 'my-profile-edit' %}">Редактировать профиль</a></div>{% endif %}
+</section>
+{% if share %}<p role="status" data-share-status></p><input type="url" readonly hidden aria-label="Ссылка на профиль" value="{{ share }}" data-share-fallback><script type="module" src="{% static 'profile-share.js' %}"></script>{% endif %}

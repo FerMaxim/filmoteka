@@ -10,7 +10,7 @@ from playwright.sync_api import expect
 from tools.browser_auth_layout import assert_primary_button_centered
 
 
-def check_accounts(page, url, artifacts):
+def check_accounts(page, url, artifacts, *, after_sign_in=None):
     inbox = Path(os.environ["FILMOTEKA_BROWSER_INBOX"])
     address = "browser-new@example.invalid"
     origin = url + "/catalog/?page=1"
@@ -115,4 +115,6 @@ def check_accounts(page, url, artifacts):
     expect(
         page.get_by_text("browser-updated@example.invalid", exact=True)
     ).to_be_visible()
+    if after_sign_in:
+        after_sign_in(page, url, artifacts)
     page.get_by_role("button", name="Выйти").click()

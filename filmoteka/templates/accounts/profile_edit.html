@@ -1,0 +1,12 @@
+{% extends 'server_base.html' %}
+{% block title %}Редактировать профиль · Filmoteka{% endblock %}
+{% block content %}
+<section class="login-panel profile-form">
+  <a href="{% url 'my-profile' %}">Мой профиль</a>
+  <h1>Редактировать профиль</h1>
+  <form method="post">
+    {% csrf_token %}{{ form.as_p }}
+    <button class="primary" type="submit">Сохранить профиль</button>
+  </form>
+</section>
+{% endblock %}

@@ -38,3 +38,9 @@ class EmailChange(models.Model):
     nonce = models.UUIDField(default=uuid.uuid4, unique=True)
     password_stamp = models.CharField(max_length=64)
     expires_at = models.DateTimeField()
+
+
+class Profile(models.Model):
+    user = models.OneToOneField(User, primary_key=True, on_delete=models.CASCADE)
+    display_name = models.CharField(max_length=60)
+    public_enabled = models.BooleanField(default=False)

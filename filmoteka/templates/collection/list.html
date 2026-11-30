@@ -1,5 +1,5 @@
-<nav class="library-filters" aria-label="Разделы библиотеки">
-  {% for key, label in filters %}<a class="secondary" href="{% querystring filter=key page=None %}" {% if selected == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+<nav class="{% if profile_grid %}profiletabs{% else %}library-filters{% endif %}" aria-label="{% if profile_grid %}Разделы профиля{% else %}Разделы библиотеки{% endif %}">
+  {% for key, label in filters %}<a{% if not profile_grid %} class="secondary"{% endif %} href="{% querystring filter=key page=None %}" {% if selected == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
 <form class="collection-controls" method="get">
   <input type="hidden" name="filter" value="{{ selected }}">
@@ -13,15 +13,18 @@
   <button class="secondary" type="submit">Применить</button>
 </form>
 <p role="status" aria-live="polite" data-library-status></p>
-<div class="server-grid" data-library-filter="{{ selected }}">
+<div class="{% if profile_grid %}film-grid profile-works{% else %}server-grid{% endif %}" data-library-filter="{{ selected }}">
 {% for entry in page %}
+  {% if profile_grid %}{% include "collection/profile_card.html" %}{% else %}
   <article class="server-work" data-personal>
     {% include "catalog/metadata.html" with item=entry.work personal=True %}
     <p class="meta">{{ entry.work.get_kind_display }}</p>
     <h2><a href="/works/{{ entry.work_id }}/">{{ entry.work.title }}</a></h2>
     {% if entry.work.metadata_hidden %}<p>Метаданные источника временно скрыты.</p>{% endif %}
     {% if entry.rating %}<p>Моя оценка {{ entry.rating.total }} / 10</p>{% endif %}
+    {% if selected == "recommendations" and entry.recommendation.description %}<p>{{ entry.recommendation.description }}</p>{% endif %}
   </article>
+  {% endif %}
 {% endfor %}
 </div>
 <p data-library-empty {% if page.object_list %}hidden{% endif %}>Здесь пока пусто. <a href="/catalog/">Найдите произведение в каталоге</a>.</p>
