@@ -8,9 +8,9 @@
 {% include 'catalog/metadata.html' with item=work %}
 <p class="meta">{{ work.get_kind_display }}</p><h2><a href="/works/{{ work.pk }}/">{{ work.title }}</a></h2>
 <a class="secondary" href="/works/{{ work.pk }}/">Открыть</a></article>
-{% empty %}<p>Локальных совпадений нет. Попробуйте другое название или выберите результат Кинопоиска.</p>{% endfor %}</div>
+{% empty %}<p>Локальных совпадений нет. Попробуйте другое название.</p>{% endfor %}</div>
 {% include 'pagination.html' %}
-{% if query %}<section aria-labelledby="external-title"><h2 id="external-title">Кинопоиск</h2>
+{% if query and user.is_authenticated %}<section aria-labelledby="external-title"><h2 id="external-title">Кинопоиск</h2>
 <div id="external-results" aria-live="polite" data-source="/catalog/external/?q={{ query|urlencode }}&amp;external_page={{ request.GET.external_page|default:'1' }}"><p role="status">Ищем произведения…</p><a href="/catalog/external/?q={{ query|urlencode }}">Открыть внешнюю выдачу</a></div></section>{% endif %}
 
 {% endblock %}

@@ -7,6 +7,7 @@ import django
 from playwright.sync_api import sync_playwright
 
 from filmoteka.test_postgresql.base import validate_target, verify_identity
+from tools.browser_auth_layout import assert_primary_button_centered
 
 marker, target = validate_target()
 django.setup()
@@ -104,27 +105,39 @@ with sync_playwright() as playwright:
                 "Library, imported catalog work and database session survived application restart"
             )
     else:
-        for destination, button in [
-            ("/catalog/", "Открыть каталог"),
-            ("/me/library/", "Открыть библиотеку"),
-        ]:
-            context.clear_cookies()
-            page.goto(url + "/")
-            page.get_by_role("button", name=button, exact=True).click()
-            assert "/accounts/login/" in page.url
-            assert page.locator("input[name=next]").input_value() == destination
-            page.get_by_label("Имя пользователя").fill(user.username)
-            page.get_by_label("Пароль").fill(password)
-            page.get_by_role("button", name="Войти", exact=True).click()
-            page.wait_for_url(url + destination)
-            page.get_by_role("link", name="Filmoteka", exact=True).click()
-            page.wait_for_url(url + "/")
-            page.go_back()
-            page.wait_for_url(url + destination)
-            page.go_forward()
-            page.wait_for_url(url + "/")
-        page.get_by_role("button", name="Открыть каталог", exact=True).click()
+        page.goto(url + "/")
+        page.get_by_role("link", name="Открыть каталог", exact=True).click()
         page.wait_for_url(url + "/catalog/")
+        page.goto(url + "/catalog/?q=маяк")
+        origin = page.url
+        dialog = page.get_by_role("dialog")
+        assert not dialog.is_visible()
+        for width in [1440, 390]:
+            page.set_viewport_size({"width": width, "height": 960})
+            page.get_by_role("link", name="Войти", exact=True).click()
+            assert dialog.is_visible() and page.url == origin
+            assert_primary_button_centered(dialog.get_by_role("button", name="Войти"))
+            page.screenshot(path=str(artifacts / f"guest-login-{width}.png"))
+            dialog.get_by_role("button", name="Регистрация").click()
+            assert dialog.get_by_role("heading", name="Создать аккаунт").is_visible()
+            dialog.get_by_role("button", name="Вход", exact=True).click()
+            dialog.get_by_role("button", name="Забыли пароль?").click()
+            assert dialog.get_by_role(
+                "heading", name="Восстановить пароль"
+            ).is_visible()
+            page.keyboard.press("Escape")
+            assert not dialog.is_visible() and page.url == origin
+            page.goto(url + "/accounts/login/")
+            assert_primary_button_centered(
+                page.get_by_role("main").get_by_role("button", name="Войти")
+            )
+            page.screenshot(path=str(artifacts / f"direct-login-{width}.png"))
+            page.goto(origin)
+        page.get_by_role("link", name="Войти", exact=True).click()
+        dialog.get_by_label("Логин").fill(user.username)
+        dialog.get_by_label("Пароль").fill(password)
+        dialog.get_by_role("button", name="Войти").click()
+        page.wait_for_url(origin)
         page.get_by_label("Название произведения").fill("маяк")
         page.get_by_role("button", name="Найти", exact=True).click()
         page.get_by_role("heading", name="Синтетический маяк").get_by_role(

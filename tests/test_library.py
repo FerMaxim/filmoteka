@@ -141,3 +141,54 @@ def test_concurrent_add_uses_separate_connections(data):
         ids = [f.result(timeout=20) for f in futures]
     assert ids[0] == ids[1]
     assert Entry.objects.get(owner=a, work=w).version == 2
+
+
+def test_guest_read_and_safe_return(data):
+    owner, _, work = data
+    add_to_library(owner=owner, work=work)
+    client = Client()
+    for route in ["/", "/catalog/?q=маяк", f"/works/{work.pk}/"]:
+        response = client.get(route)
+        assert response.status_code == 200
+        assert "В вашей библиотеке" not in response.content.decode()
+    response = client.post(
+        "/accounts/login/",
+        {
+            "username": owner.username,
+            "password": "synthetic-test-only",
+            "next": "//example.org",
+        },
+    )
+    assert response.url == "/catalog/"
+
+
+def test_guest_cannot_read_imported_metadata(data, client, settings):
+    from django.utils import timezone
+    from catalog.models import ExternalRef
+
+    owner, _, local = data
+    imported = Work.objects.create(
+        title="Синтетический импорт",
+        kind="film",
+        year=2001,
+        poster_url="https://example.invalid/imported.jpg",
+    )
+    now = timezone.now()
+    ExternalRef.objects.create(
+        work=imported, external_id="9382", fetched_at=now, expires_at=now
+    )
+    settings.KINOPOISK_DATA_APPROVED = True
+    settings.KINOPOISK_POSTERS_APPROVED = True
+    listing = "/catalog/?q=Синтетический"
+    detail = f"/works/{imported.pk}/"
+    response = client.get(listing)
+    assert local.title in response.content.decode()
+    assert imported.title not in response.content.decode()
+    assert imported.poster_url not in response.content.decode()
+    assert client.get(detail).status_code == 404
+    assert client.get(f"/works/{local.pk}/").status_code == 200
+    client.force_login(owner)
+    assert imported.title in client.get(listing).content.decode()
+    assert imported.poster_url in client.get(detail).content.decode()
+    settings.KINOPOISK_DATA_APPROVED = False
+    assert imported.title not in client.get(detail).content.decode()
