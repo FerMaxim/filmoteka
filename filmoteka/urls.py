@@ -1,5 +1,5 @@
 from django.conf import settings
-from accounts import enrollment
+from accounts import enrollment, settings_views
 from accounts.views import SignInView, SignOutView
 from catalog import views as catalog_views
 from collection import views as collection_views
@@ -38,6 +38,7 @@ urlpatterns += [
 urlpatterns += [
     path("accounts/login/", SignInView.as_view()),
     path("accounts/logout/", SignOutView.as_view()),
+    path("me/account/", settings_views.account_settings, name="account-settings"),
     path("catalog/", catalog_views.catalog),
     path("catalog/external/", catalog_views.external_search),
     path("catalog/import/", catalog_views.import_selected),
@@ -50,6 +51,11 @@ if settings.LOCAL_ACCOUNTS:
     urlpatterns += [
         path("accounts/request/", enrollment.request_link, name="account-request"),
         path("accounts/finish/", enrollment.finish, name="account-finish"),
+        path(
+            "accounts/email/confirm/",
+            settings_views.email_finish,
+            name="account-email-finish",
+        ),
     ]
 
 urlpatterns += [

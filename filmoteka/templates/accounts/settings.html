@@ -1,0 +1,21 @@
+{% extends 'server_base.html' %}
+{% block title %}Настройки аккаунта · Filmoteka{% endblock %}
+{% block content %}
+<section class="login-panel">
+  <h1>Настройки аккаунта</h1>
+  <dl><dt>Логин</dt><dd>{{ user.username }}</dd><dt>Подтверждённый email</dt><dd>{{ address|default:'Не подтверждён' }}</dd></dl>
+  {% if status_message %}<p role="status">{{ status_message }}</p>{% endif %}
+  <h2>Сменить пароль</h2>
+  <form method="post">
+    {% csrf_token %}<input type="hidden" name="action" value="password">
+    {{ password_form.as_p }}<button class="primary" type="submit">Сменить пароль</button>
+  </form>
+  {% if email_form %}
+  <h2>Сменить email</h2>
+  <form method="post">
+    {% csrf_token %}<input type="hidden" name="action" value="email">
+    {{ email_form.as_p }}<button class="primary" type="submit">Подтвердить новый email</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
