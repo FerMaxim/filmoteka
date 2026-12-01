@@ -103,12 +103,11 @@ def test_delivery_failure_retains_job_and_expired_confirmation_fails(
     owner = User.objects.create_user("delivery-account", password=PASSWORD)
     client.force_login(owner)
     assert request_email(client, "new@example.invalid").status_code == 303
-    with (
-        patch("accounts.settings_views.send_mail", side_effect=OSError),
-        pytest.raises(OSError),
-    ):
-        deliver_next_link()
+    with patch("accounts.settings_views.send_mail", side_effect=OSError):
+        assert deliver_next_link()
     assert MailRequest.objects.filter(mode="change").count() == 1
+    assert not deliver_next_link()
+    MailRequest.objects.update(next_attempt_at=timezone.now())
     assert deliver_next_link()
     EmailChange.objects.filter(user=owner).update(
         expires_at=timezone.now() - timedelta(seconds=1)

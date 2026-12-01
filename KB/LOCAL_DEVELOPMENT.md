@@ -78,6 +78,8 @@ uv run --locked --no-sync python tools/check.py full
 
 ## Проверка интеграции каталога T-008
 
+Для работы с архивным интерактивным прототипом явно задайте `FILMOTEKA_SHOW_PROTOTYPE=1` перед Django. В режиме production маршрут выключен.
+
 `python tools/check.py target tests/test_kinopoisk.py` использует fixtures и отдельный кластер PostgreSQL. `full` проверяет миграцию прежней схемы, HTTP, Playwright и restart со снятым разрешением. Снимки создаются в `test-results/T-008`. Диспетчер исключает наследуемые `KINOPOISK_*`, а браузер локально перехватывает обращения к постерам.
 
 В локальной среде флаги из `.env.example` по умолчанию равны 0. Условия живого режима приведены в [CATALOG](CATALOG.md#допуск-живого-режима).

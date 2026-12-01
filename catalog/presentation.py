@@ -18,6 +18,10 @@ def present(work):
         or not work.external_refs.filter(provider=PROVIDER).exists()
     ):
         return work
+    return redact(work)
+
+
+def redact(work):
     restricted = copy(work)
     restricted.metadata_hidden = True
     restricted.title = f"Произведение №{work.pk}"

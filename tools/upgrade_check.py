@@ -35,6 +35,7 @@ Session.objects.create(session_key='legacy-session-key', session_data=SessionSto
     run(
         [sys.executable, "manage.py", "migrate", "collection", "0001", "--noinput"], env
     )
+    run([sys.executable, "manage.py", "migrate", "accounts", "0006", "--noinput"], env)
     run(
         [
             sys.executable,
@@ -48,6 +49,11 @@ with connection.cursor() as c:
     c.execute("INSERT INTO catalog_work (title, kind) VALUES (%s, %s) RETURNING id", ['Previous synthetic work', 'film'])
     work_id = c.fetchone()[0]
     c.execute("INSERT INTO collection_entry (owner_id, work_id, added, watched, want_to_watch, favorite, version) VALUES (1, %s, true, false, true, false, 7)", [work_id])
+    c.execute(
+        "INSERT INTO accounts_mailrequest (email, mode, next_path, origin, created_at) "
+        "VALUES (%s, 'register', '/catalog/', 'https://filmoteka.example/accounts/finish/', NOW())",
+        ['legacy-mail@example.invalid'],
+    )
 """,
         ],
         env,
@@ -84,6 +90,17 @@ w = Work.objects.get(title='Previous synthetic work')
 assert w.year is None and w.rating_kinopoisk is None and w.rating_imdb is None and not w.poster_url
 e = Entry.objects.get(work=w, owner=u)
 assert e.added and e.want_to_watch and not e.watched and not e.favorite and e.version == 7
+from accounts.models import MailRequest
+job = MailRequest.objects.get(email='legacy-mail@example.invalid')
+assert job.mode == 'register' and job.attempts == 0 and job.next_attempt_at is None
+with connection.cursor() as c:
+    c.execute(
+        "INSERT INTO accounts_mailrequest (email, mode, next_path, origin, created_at) "
+        "VALUES (%s, 'reset', '/catalog/', 'https://filmoteka.example/accounts/finish/', NOW())",
+        ['legacy-writer@example.invalid'],
+    )
+job = MailRequest.objects.get(email='legacy-writer@example.invalid')
+assert job.attempts == 0 and job.next_attempt_at is None
 print('T-005 to T-008: shared work, independent entry flags/version and session preserved')
 print('Legacy upgrade: users, passwords, permissions, groups, sessions and sequence preserved')
 """,

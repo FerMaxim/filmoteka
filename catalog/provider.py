@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import time
 import unicodedata
 import uuid
@@ -26,6 +27,7 @@ class LocalDenied(api.Unavailable):
 
 
 NOTICE = "Внешний поиск временно недоступен. Локальные произведения доступны."
+logger = logging.getLogger("filmoteka.catalog")
 
 
 def normalized_query(query):
@@ -86,9 +88,11 @@ def cached(key):
 def claim(key):
     now = timezone.now()
     with transaction.atomic():
-        FetchLease.objects.get_or_create(key=key, defaults={"expires_at": now})
-        lease = FetchLease.objects.select_for_update().get(pk=key)
-        if lease.expires_at > now:
+        FetchLease.objects.bulk_create(
+            [FetchLease(key=key, expires_at=now)], ignore_conflicts=True
+        )
+        lease = FetchLease.objects.select_for_update().filter(pk=key).first()
+        if lease is None or lease.expires_at > now:
             return None
         lease.token = uuid.uuid4()
         lease.expires_at = now + timedelta(seconds=15)
@@ -101,6 +105,7 @@ def result_for(key, *, query=None, page=1, ident=None, actor=""):
         raise api.Unavailable()
     result = cached(key)
     if result:
+        logger.info("kinopoisk cache=hit")
         return result.payload, result.fetched_at
     if not api.enabled():
         raise api.Unavailable()
@@ -117,25 +122,38 @@ def result_for(key, *, query=None, page=1, ident=None, actor=""):
         result = cached(key)
         if result:
             return result.payload, result.fetched_at
-        reserve(actor)
+        try:
+            reserve(actor)
+        except LocalDenied:
+            logger.info("kinopoisk cache=miss attempt=denied")
+            raise
+        started = time.monotonic()
+        status = 200
         try:
             payload = api.normalize_response(
                 api.fetch(query=query, page=page, ident=ident), ident
             )
         except api.Unavailable as error:
+            status = error.status
             pause(error.status)
             previous = SearchCache.objects.filter(pk=key).first()
             payload = {
                 **(previous.payload if previous else {"items": [], "pages": 0}),
                 "unavailable": True,
             }
+        finally:
+            logger.info(
+                "kinopoisk cache=miss attempt=made status=%d duration_ms=%d",
+                status,
+                (time.monotonic() - started) * 1000,
+            )
         now = timezone.now()
         ttl = 10 if payload.get("unavailable") else (86400 if payload["items"] else 600)
         if ident and not payload.get("unavailable"):
             ttl = 30 * 86400
         with transaction.atomic():
-            lease = FetchLease.objects.select_for_update().get(pk=key)
-            if lease.token != token or lease.expires_at <= now:
+            lease = FetchLease.objects.select_for_update().filter(pk=key).first()
+            if lease is None or lease.token != token or lease.expires_at <= now:
                 raise api.Unavailable()
             SearchCache.objects.update_or_create(
                 key=key,
@@ -147,7 +165,7 @@ def result_for(key, *, query=None, page=1, ident=None, actor=""):
             )
         return payload, now
     finally:
-        FetchLease.objects.filter(pk=key, token=token).update(expires_at=timezone.now())
+        FetchLease.objects.filter(pk=key, token=token).delete()
 
 
 def synthetic_guest_preview():

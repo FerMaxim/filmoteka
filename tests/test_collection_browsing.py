@@ -78,3 +78,29 @@ def test_pagination_keeps_kind_and_order_when_switching_tabs(client, django_user
     assert 'href="?filter=favorite&amp;kind=film&amp;sort=added&amp;page=1"' in html
     assert 'href="?filter=rated&amp;kind=film&amp;sort=added"' in html
     assert client.get("/me/library/?kind=film").context["page"].paginator.count == 25
+
+
+def test_restricted_library_query_count_does_not_grow_with_page(
+    client, django_user_model, settings, django_assert_num_queries
+):
+    settings.KINOPOISK_DATA_APPROVED = False
+    owner = django_user_model.objects.create_user("restricted-page")
+    client.force_login(owner)
+    works = Work.objects.bulk_create(
+        [Work(title=f"Фильм {i:02}", kind="film") for i in range(24)]
+    )
+    Entry.objects.bulk_create(
+        [Entry(owner=owner, work=work, added=True) for work in works]
+    )
+    now = timezone.now()
+    ExternalRef.objects.create(
+        work=works[0],
+        external_id="98126",
+        fetched_at=now,
+        expires_at=now,
+    )
+    with django_assert_num_queries(4):
+        response = client.get("/me/library/")
+    assert response.status_code == 200
+    assert "Фильм 00" not in response.content.decode()
+    assert f"Произведение №{works[0].pk}" in response.content.decode()

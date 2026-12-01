@@ -8,6 +8,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from collection.browsing import TABS, list_context
 from collection.services import add_to_library
@@ -57,6 +58,7 @@ class AddForm(forms.Form):
 
 
 @require_GET
+@never_cache
 def catalog(request):
     authenticated = request.user.is_authenticated
     form = SearchForm(request.GET)
@@ -85,6 +87,7 @@ def catalog(request):
 
 
 @require_GET
+@never_cache
 def detail(request, pk):
     authenticated = request.user.is_authenticated
     works = Work.objects.all()
@@ -108,6 +111,7 @@ def detail(request, pk):
 
 @login_required
 @require_GET
+@never_cache
 def library(request):
     return render(
         request,
@@ -136,6 +140,7 @@ def add(request, pk):
 
 
 @require_GET
+@never_cache
 def external_search(request):
     authenticated = request.user.is_authenticated
     if not authenticated and not provider.synthetic_guest_enabled():

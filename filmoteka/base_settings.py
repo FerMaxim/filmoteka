@@ -2,10 +2,17 @@ import os
 from ipaddress import ip_network
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 DEBUG = False
-ALLOWED_HOSTS = os.environ["DJANGO_ALLOWED_HOSTS"].split(",")
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ["DJANGO_ALLOWED_HOSTS"].split(",")
+    if host.strip()
+]
+SHOW_PROTOTYPE = os.environ.get("FILMOTEKA_SHOW_PROTOTYPE") == "1"
 ROOT_URLCONF = "filmoteka.urls"
 INSTALLED_APPS = [
     "accounts",
@@ -56,6 +63,8 @@ FILMOTEKA_TRUSTED_PROXIES = tuple(
 )
 
 LOCAL_ACCOUNTS = os.environ.get("FILMOTEKA_LOCAL_ACCOUNTS") == "1"
+ACCOUNT_MAIL_ENABLED = LOCAL_ACCOUNTS
+ACCOUNT_PUBLIC_ORIGIN = ""
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 if LOCAL_ACCOUNTS and os.environ.get("FILMOTEKA_LOCAL_INBOX"):
     EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
@@ -82,3 +91,7 @@ KINOPOISK_DATA_APPROVED = os.environ.get("KINOPOISK_DATA_APPROVED") == "1"
 KINOPOISK_POSTERS_APPROVED = os.environ.get("KINOPOISK_POSTERS_APPROVED") == "1"
 KINOPOISK_API_KEY = os.environ.get("KINOPOISK_API_KEY", "")
 KINOPOISK_REQUEST_BUDGET = int(os.environ.get("KINOPOISK_REQUEST_BUDGET", "450"))
+if not 0 <= KINOPOISK_REQUEST_BUDGET <= 450:
+    raise ImproperlyConfigured("KINOPOISK_REQUEST_BUDGET must be between 0 and 450.")
+if KINOPOISK_ENABLED and not (KINOPOISK_DATA_APPROVED and KINOPOISK_API_KEY.strip()):
+    raise ImproperlyConfigured("Live Kinopoisk requires data approval and a key.")

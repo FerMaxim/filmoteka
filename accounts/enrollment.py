@@ -1,8 +1,11 @@
+import logging
 import uuid
 from datetime import timedelta
+from smtplib import SMTPRecipientsRefused, SMTPResponseException
 from urllib.parse import urlencode
 
 from django import forms
+from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.tokens import default_token_generator
@@ -10,6 +13,7 @@ from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core import signing
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -23,6 +27,8 @@ from .limits import allowed
 from .models import MailIdentity, MailRequest, User
 
 SALT = "accounts.local-mail.v1"
+RETRY_DELAYS = (30, 120, 300)
+logger = logging.getLogger("filmoteka.mail")
 
 
 class MailForm(forms.Form):
@@ -36,6 +42,24 @@ def return_path(value):
     ):
         return value
     return "/catalog/"
+
+
+def link_base(request, route):
+    path = reverse(route)
+    return (
+        settings.ACCOUNT_PUBLIC_ORIGIN + path
+        if settings.ACCOUNT_PUBLIC_ORIGIN
+        else request.build_absolute_uri(path)
+    )
+
+
+def delivery_link(job, route, token):
+    base = (
+        settings.ACCOUNT_PUBLIC_ORIGIN + reverse(route)
+        if settings.ACCOUNT_PUBLIC_ORIGIN
+        else job.origin
+    )
+    return base + "#" + token
 
 
 @require_POST
@@ -52,18 +76,46 @@ def request_link(request):
                 email=address,
                 mode=mode,
                 next_path=return_path(request.POST.get("next", "")),
-                origin=request.build_absolute_uri(reverse("account-finish")),
+                origin=link_base(request, "account-finish"),
             )
     return HttpResponse(status=202)
 
 
 @transaction.atomic
 def deliver_next_link():
-    job = MailRequest.objects.select_for_update(skip_locked=True).order_by("pk").first()
+    now = timezone.now()
+    job = (
+        MailRequest.objects.select_for_update(skip_locked=True)
+        .filter(Q(next_attempt_at__isnull=True) | Q(next_attempt_at__lte=now))
+        .order_by("pk")
+        .first()
+    )
     if job is None:
         return False
-    if job.created_at > timezone.now() - timedelta(minutes=15):
-        deliver_link(job)
+    if job.created_at > now - timedelta(minutes=15):
+        try:
+            delivered = deliver_link(job)
+            if delivered == 0:
+                raise OSError("Mail backend did not accept the message.")
+        except OSError as error:
+            code = error.smtp_code if isinstance(error, SMTPResponseException) else 0
+            permanent = isinstance(error, SMTPRecipientsRefused) and all(
+                500 <= status < 600 for status, _ in error.recipients.values()
+            )
+            if not permanent and job.attempts < len(RETRY_DELAYS):
+                job.next_attempt_at = timezone.now() + timedelta(
+                    seconds=RETRY_DELAYS[job.attempts]
+                )
+                job.attempts += 1
+                job.save(update_fields=["attempts", "next_attempt_at"])
+                logger.warning("account_mail result=retry smtp_code=%d", code)
+                return True
+            logger.error("account_mail result=failed smtp_code=%d", code)
+        else:
+            if delivered:
+                logger.info("account_mail result=accepted")
+    else:
+        logger.warning("account_mail result=expired")
     job.delete()
     return True
 
@@ -72,8 +124,7 @@ def deliver_link(job):
     if job.mode in {"change", "changed", "password"}:
         from .settings_views import deliver_settings_mail
 
-        deliver_settings_mail(job)
-        return
+        return deliver_settings_mail(job)
     address = job.email
     if job.mode == "register":
         if User.objects.filter(email__iexact=address).exists():
@@ -97,8 +148,11 @@ def deliver_link(job):
         },
         salt=SALT,
     )
-    send_mail(
-        "Filmoteka · ссылка на 30 минут", job.origin + "#" + token, None, [address]
+    return send_mail(
+        "Filmoteka · ссылка на 30 минут",
+        delivery_link(job, "account-finish", token),
+        None,
+        [address],
     )
 
 

@@ -319,6 +319,7 @@ def test_database_constraints_and_stale_owner_fencing(transport):
 
 @pytest.mark.quick
 def test_adapter_http_boundary_without_network(monkeypatch, settings):
+    from http.client import IncompleteRead
     from io import BytesIO
     from urllib.error import HTTPError
 
@@ -341,6 +342,9 @@ def test_adapter_http_boundary_without_network(monkeypatch, settings):
     with pytest.raises(api.Unavailable) as error:
         api.fetch(ident=9000001)
     assert error.value.status == 429
+    opener.open.side_effect = IncompleteRead(b"partial")
+    with pytest.raises(api.Unavailable):
+        api.fetch(ident=9000001)
     settings.KINOPOISK_ENABLED = False
     opener.open.reset_mock()
     with pytest.raises(api.Unavailable):
@@ -359,6 +363,32 @@ def test_expired_lease_recovery_and_pause_never_shortens(transport):
     assert ProviderBudget.objects.get(pk=api.scope()).pause_until == previous
     assert provider.search("a second query")[1]
     assert transport.call_count == 1
+
+
+@pytest.mark.django_db
+def test_local_catalog_remains_available_during_provider_outage(
+    client, user, transport
+):
+    work = Work.objects.create(title="Маяк в тумане", kind="film")
+    client.force_login(user)
+    transport.side_effect = api.Unavailable(503)
+    query = {"q": "тумане"}
+    fragment = client.get("/catalog/external/", query)
+    assert fragment.status_code == 200 and provider.NOTICE in fragment.content.decode()
+    assert client.get("/catalog/", query).context["page"].object_list[0] == work
+    assert client.get(f"/works/{work.pk}/").status_code == 200
+    assert transport.call_count == 1
+
+
+@pytest.mark.django_db
+def test_quota_denials_do_not_accumulate_search_leases(settings, transport):
+    settings.KINOPOISK_REQUEST_BUDGET = 0
+    for query in ("Первый поиск", "Второй поиск"):
+        assert provider.search(query)[1] == provider.NOTICE
+    assert not FetchLease.objects.exists()
+    assert not SearchCache.objects.exists()
+    assert not ProviderAttempt.objects.exists()
+    transport.assert_not_called()
 
 
 @pytest.mark.django_db

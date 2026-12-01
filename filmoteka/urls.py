@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.http import FileResponse
 from accounts import enrollment, profiles, settings_views
 from accounts.views import SignInView, SignOutView
 from catalog import views as catalog_views
@@ -31,8 +32,20 @@ urlpatterns = [path("health/live", live), path("health/ready", ready)]
 
 urlpatterns += [
     path("", TemplateView.as_view(template_name="home.html")),
-    path("prototype/", TemplateView.as_view(template_name="prototype.html")),
 ]
+if settings.SHOW_PROTOTYPE:
+
+    @require_safe
+    def prototype_script(request):
+        return FileResponse(
+            (settings.BASE_DIR / "prototypes" / "app.js").open("rb"),
+            content_type="text/javascript",
+        )
+
+    urlpatterns += [
+        path("prototype/", TemplateView.as_view(template_name="prototype.html")),
+        path("prototype/app.js", prototype_script),
+    ]
 
 
 urlpatterns += [
@@ -68,7 +81,7 @@ urlpatterns += [
     path("me/works/<int:pk>/library/", catalog_views.add),
 ]
 
-if settings.LOCAL_ACCOUNTS:
+if settings.ACCOUNT_MAIL_ENABLED:
     urlpatterns += [
         path("accounts/request/", enrollment.request_link, name="account-request"),
         path("accounts/finish/", enrollment.finish, name="account-finish"),

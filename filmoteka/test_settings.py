@@ -23,6 +23,9 @@ KINOPOISK_REQUEST_BUDGET = 450
 KINOPOISK_POSTERS_APPROVED = True
 KINOPOISK_TEST_FIXTURES = True
 LOCAL_ACCOUNTS = True
+ACCOUNT_MAIL_ENABLED = True
+ACCOUNT_PUBLIC_ORIGIN = ""
+EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 if os.environ.get("FILMOTEKA_BROWSER_INBOX"):
     EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
     EMAIL_FILE_PATH = os.environ["FILMOTEKA_BROWSER_INBOX"]

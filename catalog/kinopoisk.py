@@ -4,6 +4,7 @@ import json
 import hashlib
 from unicodedata import category
 from decimal import Decimal, InvalidOperation
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -11,6 +12,11 @@ from django.conf import settings
 
 PROVIDER = "kinopoisk_unofficial"
 BASE = "https://kinopoiskapiunofficial.tech/api/v2.2/films"
+POSTER_HOSTS = (
+    "kinopoiskapiunofficial.tech",
+    "st.kp.yandex.net",
+    "avatars.mds.yandex.net",
+)
 
 
 class Unavailable(Exception):
@@ -53,8 +59,7 @@ def poster_url(value):
         return ""
     if (
         url.scheme == "https"
-        and url.hostname
-        in {"kinopoiskapiunofficial.tech", "st.kp.yandex.net", "avatars.mds.yandex.net"}
+        and url.hostname in POSTER_HOSTS
         and url.username is None
         and url.password is None
         and port in {None, 443}
@@ -145,7 +150,7 @@ def fetch(query=None, page=1, ident=None):
         return json.loads(data)
     except HTTPError as error:
         raise Unavailable(error.code) from None
-    except (URLError, OSError, ValueError):
+    except (URLError, OSError, HTTPException, ValueError, RecursionError):
         raise Unavailable() from None
 
 

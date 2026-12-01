@@ -1,10 +1,11 @@
 from django.conf import settings
 from django.core.paginator import Paginator
-from django.db.models import Case, CharField, F, Q, Value, When
+from django.db.models import Case, CharField, Exists, F, OuterRef, Value, When
 from django.db.models.functions import Cast, Concat
 
-from catalog.models import Work
-from catalog.presentation import present, visible_works
+from catalog.kinopoisk import PROVIDER
+from catalog.models import ExternalRef, Work
+from catalog.presentation import redact
 
 from .services import library_for
 
@@ -37,8 +38,11 @@ def list_context(user, query, tabs, default_tab):
     title_field = "work__title"
     kind_field = "work__kind"
     if not settings.KINOPOISK_DATA_APPROVED:
-        hidden = ~Q(work__in=visible_works(Work.objects.all(), authenticated=True))
+        hidden = Exists(
+            ExternalRef.objects.filter(provider=PROVIDER, work_id=OuterRef("work_id"))
+        )
         entries = entries.annotate(
+            metadata_hidden=hidden,
             list_title=Case(
                 When(
                     hidden,
@@ -63,7 +67,8 @@ def list_context(user, query, tabs, default_tab):
     )
     if not settings.KINOPOISK_DATA_APPROVED:
         for entry in page:
-            entry.work = present(entry.work)
+            if entry.metadata_hidden:
+                entry.work = redact(entry.work)
     return {
         "page": page,
         "filters": tabs.items(),
