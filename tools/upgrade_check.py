@@ -54,6 +54,11 @@ with connection.cursor() as c:
         "VALUES (%s, 'register', '/catalog/', 'https://filmoteka.example/accounts/finish/', NOW())",
         ['legacy-mail@example.invalid'],
     )
+    c.execute(
+        "INSERT INTO accounts_mailidentity (id, email, nonce) VALUES (%s, %s, %s)",
+        ['e561f379-a945-45a1-8423-de43d149cf08', 'legacy-identity@example.invalid',
+         'aec5eb0e-1653-4f4f-bfa3-c97b96a736e4'],
+    )
 """,
         ],
         env,
@@ -90,17 +95,26 @@ w = Work.objects.get(title='Previous synthetic work')
 assert w.year is None and w.rating_kinopoisk is None and w.rating_imdb is None and not w.poster_url
 e = Entry.objects.get(work=w, owner=u)
 assert e.added and e.want_to_watch and not e.watched and not e.favorite and e.version == 7
-from accounts.models import MailRequest
+from accounts.models import MailIdentity, MailRequest
 job = MailRequest.objects.get(email='legacy-mail@example.invalid')
 assert job.mode == 'register' and job.attempts == 0 and job.next_attempt_at is None
+identity = MailIdentity.objects.get(email='legacy-identity@example.invalid')
+assert identity.registration_issued_at is not None
+assert str(identity.nonce) == 'aec5eb0e-1653-4f4f-bfa3-c97b96a736e4'
 with connection.cursor() as c:
     c.execute(
         "INSERT INTO accounts_mailrequest (email, mode, next_path, origin, created_at) "
         "VALUES (%s, 'reset', '/catalog/', 'https://filmoteka.example/accounts/finish/', NOW())",
         ['legacy-writer@example.invalid'],
     )
+    c.execute(
+        "INSERT INTO accounts_mailidentity (id, email, nonce) VALUES (%s, %s, %s)",
+        ['4596f9c4-a65e-40f4-96be-a198c76de9af', 'legacy-writer@example.invalid',
+         '2ee40229-3d88-4ad0-9cdf-72bca5fae039'],
+    )
 job = MailRequest.objects.get(email='legacy-writer@example.invalid')
 assert job.attempts == 0 and job.next_attempt_at is None
+assert MailIdentity.objects.get(email=job.email).registration_issued_at is not None
 print('T-005 to T-008: shared work, independent entry flags/version and session preserved')
 print('Legacy upgrade: users, passwords, permissions, groups, sessions and sequence preserved')
 """,

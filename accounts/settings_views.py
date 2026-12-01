@@ -59,6 +59,11 @@ def deliver_settings_mail(job):
             nonce=job.change_nonce, email=job.email, expires_at__gt=timezone.now()
         ).exists():
             return
+        if (
+            User.objects.filter(email__iexact=job.email).exists()
+            or MailIdentity.objects.filter(email=job.email, user__isnull=False).exists()
+        ):
+            return
         token = signing.dumps(str(job.change_nonce), salt=SALT)
         subject = "Filmoteka · подтвердите новый email"
         message = delivery_link(job, "account-email-finish", token)
@@ -77,30 +82,23 @@ def issue_change(request, user, form):
     address = form.cleaned_data["email"]
     if not user.check_password(form.cleaned_data["password"]):
         form.add_error("password", "Введите текущий пароль.")
-    elif (
-        user.email.casefold() == address
-        or User.objects.filter(email__iexact=address).exclude(pk=user.pk).exists()
-        or MailIdentity.objects.filter(email=address, user__isnull=False).exists()
-    ):
-        form.add_error("email", "Выберите другой адрес.")
-    else:
-        change, _ = EmailChange.objects.update_or_create(
-            user=user,
-            defaults={
-                "email": address,
-                "nonce": uuid.uuid4(),
-                "password_stamp": password_stamp(user),
-                "expires_at": timezone.now() + timedelta(seconds=MAX_AGE),
-            },
-        )
-        enqueue(
-            address,
-            "change",
-            origin=link_base(request, "account-email-finish"),
-            nonce=change.nonce,
-        )
-        return True
-    return False
+        return False
+    change, _ = EmailChange.objects.update_or_create(
+        user=user,
+        defaults={
+            "email": address,
+            "nonce": uuid.uuid4(),
+            "password_stamp": password_stamp(user),
+            "expires_at": timezone.now() + timedelta(seconds=MAX_AGE),
+        },
+    )
+    enqueue(
+        address,
+        "change",
+        origin=link_base(request, "account-email-finish"),
+        nonce=change.nonce,
+    )
+    return True
 
 
 @never_cache
@@ -185,9 +183,12 @@ def confirm_address(owner, nonce):
         change.password_stamp, password_stamp(user)
     ):
         return False
-    destination = next(identity for identity in identities if identity.email == target)
+    destination = next(
+        (identity for identity in identities if identity.email == target), None
+    )
     if (
-        destination.user_id
+        destination is None
+        or destination.user_id
         or User.objects.filter(email__iexact=target).exclude(pk=user.pk).exists()
     ):
         return False

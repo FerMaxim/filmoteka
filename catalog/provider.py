@@ -122,17 +122,20 @@ def result_for(key, *, query=None, page=1, ident=None, actor=""):
         result = cached(key)
         if result:
             return result.payload, result.fetched_at
+        started = time.monotonic()
+        status = None
         try:
-            reserve(actor)
-        except LocalDenied:
+            raw = api.fetch(
+                query=query,
+                page=page,
+                ident=ident,
+                before_request=lambda: reserve(actor),
+            )
+            status = 200
+            payload = api.normalize_response(raw, ident)
+        except (LocalDenied, api.TransportBusy):
             logger.info("kinopoisk cache=miss attempt=denied")
             raise
-        started = time.monotonic()
-        status = 200
-        try:
-            payload = api.normalize_response(
-                api.fetch(query=query, page=page, ident=ident), ident
-            )
         except api.Unavailable as error:
             status = error.status
             pause(error.status)
@@ -142,11 +145,12 @@ def result_for(key, *, query=None, page=1, ident=None, actor=""):
                 "unavailable": True,
             }
         finally:
-            logger.info(
-                "kinopoisk cache=miss attempt=made status=%d duration_ms=%d",
-                status,
-                (time.monotonic() - started) * 1000,
-            )
+            if status is not None:
+                logger.info(
+                    "kinopoisk cache=miss attempt=made status=%d duration_ms=%d",
+                    status,
+                    (time.monotonic() - started) * 1000,
+                )
         now = timezone.now()
         ttl = 10 if payload.get("unavailable") else (86400 if payload["items"] else 600)
         if ident and not payload.get("unavailable"):

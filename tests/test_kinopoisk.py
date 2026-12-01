@@ -26,7 +26,12 @@ pytestmark = []
 @pytest.fixture
 def transport(monkeypatch):
     mock = Mock(side_effect=response)
-    monkeypatch.setattr(api, "fetch", mock)
+
+    def fetch(*, before_request, **kwargs):
+        before_request()
+        return mock(**kwargs)
+
+    monkeypatch.setattr(api, "fetch", fetch)
     return mock
 
 
@@ -242,8 +247,9 @@ def test_concurrent_search_and_import_single_request(monkeypatch):
     lock = threading.Lock()
     count = 0
 
-    def slow(**kwargs):
+    def slow(*, before_request, **kwargs):
         nonlocal count
+        before_request()
         with lock:
             count += 1
         time.sleep(0.15)
@@ -350,6 +356,41 @@ def test_adapter_http_boundary_without_network(monkeypatch, settings):
     with pytest.raises(api.Unavailable):
         api.fetch(query="disabled")
     opener.open.assert_not_called()
+
+
+@pytest.mark.quick
+def test_adapter_deadline_and_stalled_transport_do_not_take_more_slots(
+    monkeypatch, settings
+):
+    settings.KINOPOISK_TEST_FIXTURES = False
+    settings.KINOPOISK_ENABLED = True
+    settings.KINOPOISK_DATA_APPROVED = True
+    settings.KINOPOISK_API_KEY = "synthetic-only"
+    monkeypatch.setattr(api, "REQUEST_TIMEOUT", 0.1)
+    slot = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(api, "_network_slot", slot)
+    started = threading.Event()
+    unblock = threading.Event()
+    calls = Mock()
+
+    def read(_request):
+        started.set()
+        assert unblock.wait(5)
+        return {"items": []}
+
+    monkeypatch.setattr(api, "read_response", read)
+    try:
+        with pytest.raises(api.Unavailable) as error:
+            api.fetch(query="проверка", before_request=calls)
+        assert type(error.value) is api.Unavailable
+        assert started.wait(1)
+        with pytest.raises(api.TransportBusy):
+            api.fetch(query="другая проверка", before_request=calls)
+        calls.assert_called_once_with()
+    finally:
+        unblock.set()
+        assert slot.acquire(timeout=5)
+        slot.release()
 
 
 @pytest.mark.django_db

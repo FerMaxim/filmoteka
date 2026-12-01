@@ -1,3 +1,4 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
@@ -6,7 +7,11 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.enrollment import deliver_next_link
+from accounts.enrollment import (
+    LINK_MAX_AGE,
+    deliver_next_link,
+    prune_unconfirmed_identities,
+)
 from accounts.models import MailIdentity, User
 
 pytestmark = pytest.mark.django_db
@@ -63,6 +68,86 @@ def test_registration_reset_replay_and_sessions(client):
     assert other.post(route, reset).url == "/accounts/login/?next=%2Fcatalog%2F"
     assert other.post(route, reset).status_code == 400
     assert client.get("/me/library/").status_code == 302
+
+
+def test_registration_cleanup_keeps_renewed_links_and_account_addresses(client):
+    from django.core.management import call_command
+
+    now = timezone.now()
+    cutoff = now - timedelta(seconds=LINK_MAX_AGE + 1)
+    owner = User.objects.create_user("owner", email="owner@example.invalid")
+    confirmed = MailIdentity.objects.create(
+        email=owner.email, user=owner, registration_issued_at=cutoff
+    )
+    User.objects.create_user("legacy", email="Legacy@example.invalid")
+    legacy = MailIdentity.objects.create(
+        email="legacy@example.invalid", registration_issued_at=cutoff
+    )
+    abandoned = MailIdentity.objects.create(
+        email="abandoned@example.invalid", registration_issued_at=cutoff
+    )
+    renewing = MailIdentity.objects.create(
+        email="renewing@example.invalid", registration_issued_at=cutoff
+    )
+    assert request_mail(client, "register", renewing.email).status_code == 202
+    renewing.refresh_from_db()
+    assert renewing.registration_issued_at >= now
+    token = last_token()
+    call_command("deliver_account_mail")
+    assert not MailIdentity.objects.filter(pk=abandoned.pk).exists()
+    assert set(MailIdentity.objects.values_list("pk", flat=True)) == {
+        confirmed.pk,
+        legacy.pk,
+        renewing.pk,
+    }
+    assert client.post(reverse("account-finish"), {"token": token}).status_code == 200
+
+
+@pytest.mark.django_db(transaction=True)
+def test_registration_cleanup_skips_identity_locked_by_issuer(client):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from django.db import connections
+
+    renewal = Event()
+    release = Event()
+    identity = MailIdentity.objects.create(
+        email="held@example.invalid",
+        registration_issued_at=timezone.now() - timedelta(seconds=LINK_MAX_AGE + 1),
+    )
+    assert (
+        client.post(
+            reverse("account-request"), {"mode": "register", "email": identity.email}
+        ).status_code
+        == 202
+    )
+
+    def send(*args):
+        renewal.set()
+        assert release.wait(5)
+        return 1
+
+    def deliver():
+        try:
+            return deliver_next_link()
+        finally:
+            connections.close_all()
+
+    with (
+        patch("accounts.enrollment.send_mail", side_effect=send),
+        ThreadPoolExecutor(max_workers=1) as pool,
+    ):
+        job = pool.submit(deliver)
+        try:
+            assert renewal.wait(5)
+            prune_unconfirmed_identities()
+            assert MailIdentity.objects.filter(pk=identity.pk).exists()
+        finally:
+            release.set()
+        assert job.result(5)
+    prune_unconfirmed_identities()
+    assert MailIdentity.objects.filter(pk=identity.pk).exists()
 
 
 def test_expiry_limits_and_legacy_access(client):

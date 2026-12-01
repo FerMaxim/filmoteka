@@ -13,7 +13,7 @@ from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core import signing
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -24,9 +24,10 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .limits import allowed
-from .models import MailIdentity, MailRequest, User
+from .models import EmailChange, MailIdentity, MailRequest, User
 
 SALT = "accounts.local-mail.v1"
+LINK_MAX_AGE = 1800
 RETRY_DELAYS = (30, 120, 300)
 logger = logging.getLogger("filmoteka.mail")
 
@@ -129,7 +130,11 @@ def deliver_link(job):
     if job.mode == "register":
         if User.objects.filter(email__iexact=address).exists():
             return
-        identity, _ = MailIdentity.objects.get_or_create(email=address)
+        identity, _ = MailIdentity.objects.select_for_update().get_or_create(
+            email=address
+        )
+        if identity.user_id:
+            return
     else:
         identity = MailIdentity.objects.filter(
             email=address, user__is_active=True, user__email__iexact=address
@@ -148,12 +153,51 @@ def deliver_link(job):
         },
         salt=SALT,
     )
+    if job.mode == "register":
+        identity.registration_issued_at = timezone.now()
+        identity.save(update_fields=["registration_issued_at"])
     return send_mail(
         "Filmoteka · ссылка на 30 минут",
         delivery_link(job, "account-finish", token),
         None,
         [address],
     )
+
+
+@transaction.atomic
+def prune_unconfirmed_identities():
+    now = timezone.now()
+    expired = (
+        MailIdentity.objects.filter(
+            user__isnull=True,
+            registration_issued_at__lte=now - timedelta(seconds=LINK_MAX_AGE),
+        )
+        .exclude(Exists(User.objects.filter(email__iexact=OuterRef("email"))))
+        .exclude(
+            Exists(
+                EmailChange.objects.filter(email=OuterRef("email"), expires_at__gt=now)
+            )
+        )
+    )
+    ids = list(
+        expired.select_for_update(skip_locked=True)
+        .order_by("registration_issued_at", "pk")
+        .values_list("pk", flat=True)[:100]
+    )
+    if ids:
+        expired.filter(pk__in=ids).delete()
+
+
+@transaction.atomic
+def prune_expired_email_changes():
+    expired = EmailChange.objects.filter(expires_at__lte=timezone.now())
+    ids = list(
+        expired.select_for_update(skip_locked=True)
+        .order_by("expires_at", "pk")
+        .values_list("pk", flat=True)[:100]
+    )
+    if ids:
+        expired.filter(pk__in=ids).delete()
 
 
 class RegisterPasswordForm(SetPasswordForm):
@@ -179,7 +223,7 @@ def finish(request):
     token = request.POST.get("token", "")
     invalid = "Срок ссылки истёк или она уже использована."
     try:
-        data = signing.loads(token, salt=SALT, max_age=1800)
+        data = signing.loads(token, salt=SALT, max_age=LINK_MAX_AGE)
     except signing.BadSignature:
         return render(request, template, {"error": invalid}, status=400)
     with transaction.atomic():
