@@ -88,9 +88,11 @@ def cached(key):
 def claim(key):
     now = timezone.now()
     with transaction.atomic():
-        FetchLease.objects.get_or_create(key=key, defaults={"expires_at": now})
-        lease = FetchLease.objects.select_for_update().get(pk=key)
-        if lease.expires_at > now:
+        FetchLease.objects.bulk_create(
+            [FetchLease(key=key, expires_at=now)], ignore_conflicts=True
+        )
+        lease = FetchLease.objects.select_for_update().filter(pk=key).first()
+        if lease is None or lease.expires_at > now:
             return None
         lease.token = uuid.uuid4()
         lease.expires_at = now + timedelta(seconds=15)
@@ -150,8 +152,8 @@ def result_for(key, *, query=None, page=1, ident=None, actor=""):
         if ident and not payload.get("unavailable"):
             ttl = 30 * 86400
         with transaction.atomic():
-            lease = FetchLease.objects.select_for_update().get(pk=key)
-            if lease.token != token or lease.expires_at <= now:
+            lease = FetchLease.objects.select_for_update().filter(pk=key).first()
+            if lease is None or lease.token != token or lease.expires_at <= now:
                 raise api.Unavailable()
             SearchCache.objects.update_or_create(
                 key=key,
@@ -163,7 +165,7 @@ def result_for(key, *, query=None, page=1, ident=None, actor=""):
             )
         return payload, now
     finally:
-        FetchLease.objects.filter(pk=key, token=token).update(expires_at=timezone.now())
+        FetchLease.objects.filter(pk=key, token=token).delete()
 
 
 def synthetic_guest_preview():

@@ -286,6 +286,17 @@ with sync_playwright() as playwright:
         page.wait_for_url(imported_url)
         assert page.get_by_text("2024", exact=True).is_visible()
         assert page.get_by_text("В вашей библиотеке", exact=True).is_visible()
+        fixture_poster = "https://st.kp.yandex.net/images/fixture-unavailable.jpg"
+        page.route(
+            fixture_poster,
+            lambda route: route.fulfill(
+                content_type="image/svg+xml",
+                body='<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+            ),
+        )
+        page.reload()
+        page.locator(".catalog-poster img").wait_for(state="visible")
+        page.unroute(fixture_poster)
 
         page.goto(url + "/me/library/")
         page.get_by_role(

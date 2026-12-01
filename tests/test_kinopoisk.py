@@ -381,6 +381,17 @@ def test_local_catalog_remains_available_during_provider_outage(
 
 
 @pytest.mark.django_db
+def test_quota_denials_do_not_accumulate_search_leases(settings, transport):
+    settings.KINOPOISK_REQUEST_BUDGET = 0
+    for query in ("Первый поиск", "Второй поиск"):
+        assert provider.search(query)[1] == provider.NOTICE
+    assert not FetchLease.objects.exists()
+    assert not SearchCache.objects.exists()
+    assert not ProviderAttempt.objects.exists()
+    transport.assert_not_called()
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("stale", [False, True])
 def test_revoked_data_blocks_cache_and_import_but_preserves_entries(
     transport, client, user, settings, stale
