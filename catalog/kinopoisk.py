@@ -2,6 +2,9 @@
 
 import json
 import hashlib
+from concurrent.futures import Future
+from threading import BoundedSemaphore, Thread
+from time import monotonic
 from unicodedata import category
 from decimal import Decimal, InvalidOperation
 from http.client import HTTPException
@@ -17,12 +20,18 @@ POSTER_HOSTS = (
     "st.kp.yandex.net",
     "avatars.mds.yandex.net",
 )
+REQUEST_TIMEOUT = 4
+_network_slot = BoundedSemaphore(1)
 
 
 class Unavailable(Exception):
     def __init__(self, status=0):
         self.status = status
         super().__init__("External catalog unavailable")
+
+
+class TransportBusy(Unavailable):
+    """The worker handling the previous request has not stopped yet."""
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -124,7 +133,7 @@ def candidate(raw):
     }
 
 
-def fetch(query=None, page=1, ident=None):
+def fetch(query=None, page=1, ident=None, *, before_request=None):
     if not enabled():
         raise Unavailable()
     if getattr(settings, "KINOPOISK_TEST_FIXTURES", False):
@@ -134,6 +143,8 @@ def fetch(query=None, page=1, ident=None):
             raise Unavailable()
         from tests.kinopoisk_fixtures import response
 
+        if before_request is not None:
+            before_request()
         return response(query, page, ident)
     url = BASE + (
         f"/{ident}" if ident else "?" + urlencode({"keyword": query, "page": page})
@@ -142,8 +153,41 @@ def fetch(query=None, page=1, ident=None):
         url,
         headers={"X-API-KEY": settings.KINOPOISK_API_KEY, "Accept": "application/json"},
     )
+    if not _network_slot.acquire(blocking=False):
+        raise TransportBusy()
+    result = Future()
+
+    def request_in_background():
+        try:
+            try:
+                data = read_response(request)
+            finally:
+                _network_slot.release()
+        except Exception as error:
+            result.set_exception(error)
+        else:
+            result.set_result(data)
+
     try:
-        with build_opener(NoRedirect()).open(request, timeout=4) as response:
+        if before_request is not None:
+            before_request()
+        deadline = monotonic() + REQUEST_TIMEOUT
+        # A stuck DNS or socket operation must retain the only slot until it exits.
+        Thread(target=request_in_background, daemon=True).start()
+    except BaseException:
+        _network_slot.release()
+        raise
+    try:
+        return result.result(timeout=max(0, deadline - monotonic()))
+    except TimeoutError:
+        raise Unavailable() from None
+
+
+def read_response(request):
+    try:
+        with build_opener(NoRedirect()).open(
+            request, timeout=REQUEST_TIMEOUT
+        ) as response:
             data = response.read(2_000_001)
         if len(data) > 2_000_000:
             raise Unavailable()

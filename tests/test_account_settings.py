@@ -69,6 +69,37 @@ def test_email_confirmation_owner_replacement_and_notification(client, mailoutbo
     assert "email изменён" in mailoutbox[-1].subject
 
 
+def test_email_change_reply_is_the_same_for_free_and_claimed_addresses(
+    client, mailoutbox
+):
+    owner = User.objects.create_user("requester", password=PASSWORD)
+    claimed = User.objects.create_user("existing", email="busy@example.invalid")
+    identity = MailIdentity.objects.create(email=claimed.email, user=claimed)
+    client.force_login(owner)
+
+    def visible_reply(address):
+        reply = request_email(client, address)
+        assert reply.status_code == 303
+        page = client.get(reply.headers["Location"])
+        return reply.headers["Location"], page.context["status_message"]
+
+    claimed_reply = visible_reply(claimed.email)
+    assert deliver_next_link()
+    assert not mailoutbox
+    assert visible_reply("free@example.invalid") == claimed_reply
+    assert deliver_next_link()
+    token = token_from(mailoutbox[-1])
+
+    # The address can become occupied after the confirmation mail was sent.
+    claimed.email = "free@example.invalid"
+    claimed.save(update_fields=["email"])
+    assert client.post(CONFIRM, {"token": token}).status_code == 400
+    identity.refresh_from_db()
+    owner.refresh_from_db()
+    assert identity.user_id == claimed.pk
+    assert owner.email == ""
+
+
 def test_password_rotation_and_stale_email_request(client, mailoutbox):
     owner = User.objects.create_user("old-account", password=PASSWORD)
     client.force_login(owner)
